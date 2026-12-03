@@ -7,7 +7,7 @@
 use crate::demangle::demangle;
 use crate::entropy::entropy;
 use crate::strings;
-use crate::{FunctionRecord, Section, SectionType, Tier1Data};
+use crate::{FunctionRecord, FunctionRole, Section, SectionType, Tier1Data};
 
 pub mod discovery;
 pub mod elf;
@@ -163,13 +163,46 @@ pub fn parse(bytes: &[u8]) -> Result<Tier1Data, ParseError> {
     Ok(finish(bytes, raw))
 }
 
+/// Most functions kept in Tier 1 (and so drawn). Larger binaries keep the biggest ones by size.
+pub const MAX_FUNCTIONS: usize = 25_000;
+
+/// Keeps the `MAX_FUNCTIONS` largest functions (ties: lower address first), always including the
+/// entry point. Result stays in ascending address order. O(N log N).
+fn cap_functions(mut found: Vec<discovery::Discovered>) -> Vec<discovery::Discovered> {
+    if found.len() <= MAX_FUNCTIONS {
+        return found;
+    }
+    let mut by_size: Vec<usize> = (0..found.len()).collect();
+    by_size.sort_unstable_by_key(|&i| (std::cmp::Reverse(found[i].size), found[i].addr));
+    let mut keep = vec![false; found.len()];
+    for &i in by_size.iter().take(MAX_FUNCTIONS) {
+        keep[i] = true;
+    }
+    if let Some(entry) = found.iter().position(|d| d.role == FunctionRole::Entry) {
+        if !keep[entry] {
+            keep[entry] = true;
+            if let Some(&smallest) = by_size.get(MAX_FUNCTIONS - 1) {
+                keep[smallest] = false;
+            }
+        }
+    }
+    let mut flags = keep.into_iter();
+    found.retain(|_| flags.next().unwrap_or(false));
+    found
+}
+
 fn finish(bytes: &[u8], raw: RawBinary) -> Tier1Data {
     let RawBinary { sections, candidates, entry_addr, warnings } = raw;
     let discovered = discovery::discover(&sections, &candidates);
+    drop(candidates);
+    let functions_total = discovered.len();
+    // Cap first: demangling and entropy are only paid for functions that will be drawn.
+    let discovered = cap_functions(discovered);
 
     let mut t1 = Tier1Data {
         sections,
         functions: Vec::with_capacity(discovered.len()),
+        functions_total,
         strings: Vec::new(),
         strings_total: 0,
         warnings,
@@ -190,33 +223,77 @@ fn finish(bytes: &[u8], raw: RawBinary) -> Tier1Data {
         });
     }
 
-    let entropies: Vec<f64> = t1
+    // Entropy straight from the file buffer (no copies). `None` = no file-backed bytes.
+    let entropies: Vec<Option<f64>> = t1
         .functions
         .iter()
-        .map(|f| match t1.function_file_range(f) {
-            Some((off, len)) => {
-                let a = usize::try_from(off).ok();
-                let b = off.checked_add(len).and_then(|e| usize::try_from(e).ok());
-                match (a, b) {
-                    (Some(a), Some(b)) => bytes.get(a..b).map(entropy).unwrap_or(0.0),
-                    _ => 0.0,
-                }
-            }
-            None => 0.0,
+        .map(|f| {
+            let (off, len) = t1.function_file_range(f)?;
+            let a = usize::try_from(off).ok()?;
+            let b = usize::try_from(off.checked_add(len)?).ok()?;
+            bytes.get(a..b).map(entropy)
         })
         .collect();
     for (f, e) in t1.functions.iter_mut().zip(entropies) {
-        f.entropy = e;
-    }
-
-    let mut all = Vec::new();
-    for (idx, s) in t1.sections.iter().enumerate() {
-        if s.section_type == SectionType::Rodata {
-            all.extend(strings::extract(section_bytes(bytes, s), s.vaddr, idx));
+        f.entropy = e.unwrap_or(0.0);
+        // An unnamed function whose bytes are one repeated value is padding: a dead stub.
+        if f.role == FunctionRole::Function
+            && e == Some(0.0)
+            && f.size > 0
+            && f.raw_name == discovery::fallback_name(f.addr)
+        {
+            f.role = FunctionRole::Ruin;
         }
     }
-    let (selected, total) = strings::select(all);
+
+    let mut collector = strings::Collector::new();
+    for (idx, s) in t1.sections.iter().enumerate() {
+        if s.section_type == SectionType::Rodata {
+            collector.add_section(section_bytes(bytes, s), s.vaddr, idx);
+        }
+    }
+    let (selected, total) = collector.finish();
     t1.strings_total = total;
     t1.strings = selected;
     t1
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DiscoverySource;
+
+    fn d(i: u64, size: u64, role: FunctionRole) -> discovery::Discovered {
+        discovery::Discovered {
+            addr: 0x1000 + i * 0x10,
+            size,
+            raw_name: format!("f{i}"),
+            has_name: true,
+            section_index: 0,
+            role,
+            source: DiscoverySource::Symbol,
+        }
+    }
+
+    #[test]
+    fn small_binaries_are_not_capped() {
+        let v: Vec<_> = (0..MAX_FUNCTIONS as u64).map(|i| d(i, i + 1, FunctionRole::Function)).collect();
+        assert_eq!(cap_functions(v.clone()), v);
+    }
+
+    #[test]
+    fn huge_binaries_keep_the_largest_functions_and_the_entry_point() {
+        let n = MAX_FUNCTIONS as u64 + 5_000;
+        // Size grows with the index, so the smallest functions have the lowest indices.
+        let mut v: Vec<_> = (0..n).map(|i| d(i, 100 + i, FunctionRole::Function)).collect();
+        v[3].role = FunctionRole::Entry; // tiny, but must survive
+        let kept = cap_functions(v);
+        assert_eq!(kept.len(), MAX_FUNCTIONS);
+        assert!(kept.windows(2).all(|w| w[0].addr < w[1].addr), "ascending by address");
+        assert!(kept.iter().any(|f| f.role == FunctionRole::Entry));
+        assert!(kept.iter().any(|f| f.size == 100 + n - 1), "the largest function is kept");
+        // The 4,999 smallest non-entry functions are dropped (the entry took one slot).
+        assert!(!kept.iter().any(|f| f.size == 100));
+        let smallest_kept = kept.iter().filter(|f| f.role != FunctionRole::Entry).map(|f| f.size).min().unwrap();
+        assert_eq!(smallest_kept, 100 + 5_001);
+    }
 }

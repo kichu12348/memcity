@@ -1,4 +1,4 @@
-﻿//! Embedded static files: `frontend/dist`, `assets/buildings`, `assets/props` (Req 2.1, 2.2).
+//! Embedded static files: `frontend/dist`, `assets/buildings`, `assets/props`, `assets/streetkit`.
 //!
 //! Release builds serve everything from the binary. Debug builds (rust-embed default) read the same
 //! folders from disk. Only `*.glb` and `manifest.json` are exposed from `assets/`; `.py`, `.blend`
@@ -27,7 +27,14 @@ pub struct BuildingAssets;
 #[include = "manifest.json"]
 pub struct PropAssets;
 
+#[derive(RustEmbed)]
+#[folder = "../../assets/streetkit"]
+#[include = "*.glb"]
+#[include = "manifest.json"]
+pub struct StreetkitAssets;
+
 const BUILDINGS_PREFIX: &str = "assets/buildings/";
+const STREETKIT_PREFIX: &str = "assets/streetkit/";
 const PROPS_PREFIX: &str = "assets/props/";
 
 /// Content type by file extension.
@@ -80,9 +87,14 @@ pub fn prop_asset(name: &str) -> Option<Vec<u8>> {
     PropAssets::get(name).map(|f| f.data.into_owned())
 }
 
+/// Bytes of an embedded street kit asset (`*.glb` / `manifest.json`).
+pub fn streetkit_asset(name: &str) -> Option<Vec<u8>> {
+    StreetkitAssets::get(name).map(|f| f.data.into_owned())
+}
+
 /// Resolves a request path (with leading `/`) to an embedded file.
 ///
-/// `/assets/buildings/*` and `/assets/props/*` map to the asset embeds. Everything else is looked up
+/// `/assets/buildings/*`, `/assets/props/*` and `/assets/streetkit/*` map to the asset embeds. Everything else is looked up
 /// in `frontend/dist` first (Vite also emits `/assets/index-*.js`), and extension-less paths fall back
 /// to `index.html` for the single-page app.
 pub fn serve_static(request_path: &str) -> Response {
@@ -93,6 +105,12 @@ pub fn serve_static(request_path: &str) -> Response {
 
     if let Some(rest) = path.strip_prefix(BUILDINGS_PREFIX) {
         return match BuildingAssets::get(rest) {
+            Some(f) => file_response(rest, f.data.into_owned()),
+            None => plain_404("not found"),
+        };
+    }
+    if let Some(rest) = path.strip_prefix(STREETKIT_PREFIX) {
+        return match StreetkitAssets::get(rest) {
             Some(f) => file_response(rest, f.data.into_owned()),
             None => plain_404("not found"),
         };

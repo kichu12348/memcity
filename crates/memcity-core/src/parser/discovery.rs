@@ -1,4 +1,4 @@
-﻿//! Format-independent function discovery.
+//! Format-independent function discovery.
 //!
 //! Pure function over candidate function starts. The PE and ELF front ends only produce
 //! [`Candidate`]s; everything else (deduplication, section filtering, sizing, roles, fallback names)
@@ -59,13 +59,18 @@ pub fn source_rank(s: DiscoverySource) -> u8 {
     }
 }
 
-/// Role precedence: entry > export > ruin (no name) > function.
-pub fn classify_role(is_entry: bool, is_export: bool, has_name: bool) -> FunctionRole {
+/// Role precedence: entry > export > ruin (unnamed dead stub) > function.
+///
+/// A missing name alone does not make a ruin: stripped binaries have no names at all, and their
+/// functions are ordinary buildings. Only unnamed functions of at most `RUIN_STUB_MAX_BYTES` bytes
+/// (including zero-size ones) are dead stubs. `parse` also marks unnamed, constant-fill regions
+/// (entropy 0) as ruins once their entropy is known.
+pub fn classify_role(is_entry: bool, is_export: bool, has_name: bool, size: u64) -> FunctionRole {
     if is_entry {
         FunctionRole::Entry
     } else if is_export {
         FunctionRole::Export
-    } else if !has_name {
+    } else if !has_name && size <= crate::roles::RUIN_STUB_MAX_BYTES {
         FunctionRole::Ruin
     } else {
         FunctionRole::Function
@@ -178,7 +183,7 @@ pub fn discover(sections: &[Section], candidates: &[Candidate]) -> Vec<Discovere
             raw_name: m.name.clone().unwrap_or_else(|| fallback_name(m.addr)),
             has_name,
             section_index: m.section_index,
-            role: classify_role(m.is_entry, m.is_export, has_name),
+            role: classify_role(m.is_entry, m.is_export, has_name, size),
             source: m.source,
         });
     }
@@ -218,7 +223,7 @@ mod tests {
         assert_eq!(r.len(), 3);
         assert_eq!((r[0].addr, r[0].size, r[0].role, r[0].source), (0x1000, 0x40, FunctionRole::Entry, DiscoverySource::Symbol));
         assert_eq!(r[0].raw_name, "start");
-        assert_eq!((r[1].addr, r[1].size, r[1].role), (0x1040, 0x40, FunctionRole::Ruin));
+        assert_eq!((r[1].addr, r[1].size, r[1].role), (0x1040, 0x40, FunctionRole::Function));
         assert_eq!(r[1].raw_name, "sub_1040");
         assert_eq!(r[2].size, 0x80); // clamped to section end
     }

@@ -1,4 +1,4 @@
-﻿//! Shared helpers for integration tests. Everything here is offline and loopback-only.
+//! Shared helpers for integration tests. Everything here is offline and loopback-only.
 #![allow(dead_code)]
 
 use axum::extract::State;
@@ -29,7 +29,7 @@ pub fn fixtures_dir() -> PathBuf {
 }
 
 pub fn empty_layout() -> Layout {
-    Layout { districts: vec![], buildings: vec![], stacks: vec![], props: vec![] }
+    Layout { districts: vec![], buildings: vec![], stacks: vec![], props: vec![], roads: vec![] }
 }
 
 fn func(addr: u64, size: u64, name: &str, section_index: usize) -> FunctionRecord {
@@ -88,6 +88,7 @@ pub fn synthetic_binary() -> (Vec<u8>, Tier1Data) {
                 flags: SectionFlags { r: true, w: true, x: false },
             },
         ],
+        functions_total: 4,
         functions: vec![
             func(F0, 0x18, "entry_fn", 0),
             func(F1, 3, "helper", 0),

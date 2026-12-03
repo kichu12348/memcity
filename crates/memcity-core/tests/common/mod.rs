@@ -24,6 +24,11 @@ pub fn layout_bytes(t1: &Tier1Data) -> Vec<u8> {
     serde_json::to_vec(&memcity_core::layout::layout(t1, &b, &p)).unwrap()
 }
 
+/// Roles after the city-wide limits (what the layout actually draws).
+pub fn effective(t1: &Tier1Data) -> Vec<FunctionRole> {
+    memcity_core::roles::effective_roles(&t1.functions, t1.entry_addr)
+}
+
 pub fn run_layout(t1: &Tier1Data) -> Layout {
     let (b, p) = manifests();
     memcity_core::layout::layout(t1, &b, &p)
@@ -168,7 +173,8 @@ pub fn tier1(sections: Vec<Section>, mut functions: Vec<FunctionRecord>, mut str
     strings.sort_by_key(|s| s.addr);
     let entry_addr = functions.iter().find(|f| f.role == FunctionRole::Entry).map(|f| f.addr);
     let strings_total = strings.len();
-    Tier1Data { sections, functions, strings, strings_total, warnings: 0, entry_addr }
+    let functions_total = functions.len();
+    Tier1Data { sections, functions, functions_total, strings, strings_total, warnings: 0, entry_addr }
 }
 
 /// Deterministic xorshift for non-proptest synthetic data.

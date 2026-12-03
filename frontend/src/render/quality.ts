@@ -36,8 +36,8 @@ export const QUALITY_PRESETS: Readonly<Record<Quality, QualityPreset>> = {
  * the dim directional light keeps lit bodies well below it.
  */
 export const BLOOM_THRESHOLD = 1.0;
-export const BLOOM_STRENGTH = 0.85;
-export const BLOOM_RADIUS = 0.55;
+export const BLOOM_STRENGTH = 0.4;
+export const BLOOM_RADIUS = 0.4;
 
 export function isQuality(value: unknown): value is Quality {
   return typeof value === "string" && (QUALITY_LEVELS as readonly string[]).includes(value);

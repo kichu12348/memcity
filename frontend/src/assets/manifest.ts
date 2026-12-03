@@ -6,8 +6,10 @@
 
 export const BUILDINGS_BASE = "/assets/buildings";
 export const PROPS_BASE = "/assets/props";
+export const STREETKIT_BASE = "/assets/streetkit";
 export const BUILDINGS_MANIFEST_PATH = `${BUILDINGS_BASE}/manifest.json`;
 export const PROPS_MANIFEST_PATH = `${PROPS_BASE}/manifest.json`;
+export const STREETKIT_MANIFEST_PATH = `${STREETKIT_BASE}/manifest.json`;
 
 export type BuildingRole =
   | "function"
@@ -205,4 +207,58 @@ export function buildingPath(asset: Pick<BuildingAsset, "file">): string {
 
 export function propPath(prop: Pick<PropAsset, "file">): string {
   return `${PROPS_BASE}/${prop.file}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Street kit: `assets/streetkit/manifest.json`
+
+/** Wing animation clips every vehicle must export (matched case-insensitively). */
+export const WING_FOLD_CLIP = "WingFold";
+export const WING_FLAP_CLIP = "WingFlap";
+
+export interface VehicleAsset {
+  /** Always `"vehicle"`. */
+  role: "vehicle";
+  file: string;
+  /** Names of the exported glTF animation clips. */
+  animations: string[];
+  triangles: number;
+  /** Blender XYZ (Z up); `length` is Blender Y (glTF Z, the car faces glTF -Z). */
+  bbox: { width: number; length: number; height: number };
+}
+
+/** The street kit ships the vehicle. Roads are drawn into the ground texture, not loaded. */
+export interface StreetkitManifest {
+  vehicle: VehicleAsset;
+}
+
+function parseVehicle(value: unknown): VehicleAsset {
+  if (!isRecord(value)) fail("vehicle must be an object");
+  const role = value["role"];
+  if (role !== undefined && role !== "vehicle") fail(`vehicle.role must be "vehicle"`);
+  const bbox = value["bbox"];
+  if (!isRecord(bbox)) fail("vehicle.bbox must be an object");
+  const animations = value["animations"];
+  if (!Array.isArray(animations) || !animations.every((a): a is string => typeof a === "string")) {
+    fail("vehicle.animations must be an array of clip names");
+  }
+  return {
+    role: "vehicle",
+    file: glbFile(value, "vehicle"),
+    animations,
+    triangles: num(value, "triangles", "vehicle"),
+    bbox: {
+      width: num(bbox, "width", "vehicle.bbox"),
+      length: num(bbox, "length", "vehicle.bbox"),
+      height: num(bbox, "height", "vehicle.bbox"),
+    },
+  };
+}
+
+export function parseStreetkitManifest(value: unknown): StreetkitManifest {
+  if (!isRecord(value)) fail("root must be an object");
+  return { vehicle: parseVehicle(value["vehicle"]) };
+}
+export function streetkitPath(asset: Pick<{ file: string }, "file">): string {
+  return `${STREETKIT_BASE}/${asset.file}`;
 }

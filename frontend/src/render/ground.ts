@@ -6,8 +6,9 @@
  * buildings and props are drawn exclusively from the loaded `.glb` models.
  */
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from "three";
-import type { District } from "../api";
+import type { District, RoadTile } from "../api";
 import type { Bounds } from "./bounds";
+import { applyRoadShader, buildRoadMask, createRoadTexture } from "./groundRoads";
 
 /** Extra ground around the outermost districts so the city does not float in the void. */
 export const GROUND_MARGIN = 160;
@@ -15,6 +16,8 @@ export const GROUND_MARGIN = 160;
 export const AVENUE_COLOR: readonly [number, number, number] = [0.006, 0.008, 0.014];
 /** District ground = tint scaled by this factor so districts stay moody but readable. */
 export const DISTRICT_TINT_SCALE = 0.028;
+/** Wet asphalt: low enough roughness that lamp and headlight pools show up on the ground. */
+export const GROUND_ROUGHNESS = 0.6;
 /** District quads sit slightly above the avenue slab to avoid z-fighting. */
 export const DISTRICT_LIFT = 0.03;
 
@@ -85,9 +88,14 @@ export function buildGroundGeometry(quads: readonly GroundQuad[]): BufferGeometr
   return geometry;
 }
 
-export function createGround(districts: readonly District[], bounds: Bounds): Mesh {
+/** The ground: terrain quads with the road network painted into the material (see groundRoads.ts). */
+export function createGround(districts: readonly District[], bounds: Bounds, roads: readonly RoadTile[] = []): Mesh {
   const geometry = buildGroundGeometry(groundQuads(districts, bounds));
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: GROUND_ROUGHNESS, metalness: 0 });
+  if (roads.length > 0) {
+    const mask = buildRoadMask(roads);
+    applyRoadShader(material, createRoadTexture(mask), mask);
+  }
   const mesh = new Mesh(geometry, material);
   mesh.name = "ground";
   mesh.receiveShadow = true;

@@ -7,6 +7,8 @@
     { "method": "GET", "path": "/assets/buildings/{file}.glb", "contentType": "model/gltf-binary" },
     { "method": "GET", "path": "/assets/props/manifest.json", "returns": "assets/props/manifest.json verbatim", "contentType": "application/json" },
     { "method": "GET", "path": "/assets/props/{file}.glb", "contentType": "model/gltf-binary" },
+    { "method": "GET", "path": "/assets/streetkit/manifest.json", "returns": "assets/streetkit/manifest.json verbatim", "contentType": "application/json" },
+    { "method": "GET", "path": "/assets/streetkit/{file}.glb", "contentType": "model/gltf-binary" },
     { "method": "GET", "path": "/api/city", "returns": "CityJson", "status": [200] },
     { "method": "GET", "path": "/api/function/{addr}/disasm", "returns": "DisasmResponse", "status": [200, 400, 404, 422] },
     { "method": "POST", "path": "/api/function/{addr}/explain", "returns": "ExplainResponse", "status": [200, 400, 404, 422, 502, 503] },
@@ -25,8 +27,9 @@
   "types": {
     "CityJson": {
       "sections": "Section[]",
-      "functions": "FunctionRecord[]  (ascending addr)",
-      "strings": "StringRecord[]  (ascending addr, max 5000)",
+      "functions": "FunctionRecord[]  (ascending addr, at most 25000: the largest by size when the binary has more)",
+      "functionsTotal": "number (functions found in the binary; > functions.length when only the largest are kept)",
+      "strings": "StringRecord[]  (ascending addr, at most 1200 meaningful, deduplicated strings of length >= 4)",
       "stringsTotal": "number",
       "warnings": "number",
       "entryAddr": "hex | null",
@@ -41,7 +44,7 @@
     "FunctionRecord": {
       "addr": "hex", "size": "hex", "rawName": "string", "demangledName": "string",
       "sectionIndex": "number (index into sections)",
-      "role": "'entry' | 'export' | 'ruin' | 'function'",
+      "role": "'entry' | 'export' | 'ruin' | 'function'  (after the city-wide limits: one entry, ruins <= 8% of functions, gates <= max(16, 12%))",
       "entropy": "number 0..8, 3 decimals",
       "source": "'symbol' | 'exception_table' | 'export' | 'entry'"
     },
@@ -50,7 +53,8 @@
       "districts": "District[]",
       "buildings": "Building[]  (single-piece buildings AND signs)",
       "stacks": "StackedBuilding[]",
-      "props": "PropInstance[]"
+      "props": "PropInstance[]",
+      "roads": "RoadTile[]  (6 m x 6 m tiles on a 6 m lattice, ascending z then x)"
     },
     "Vec3": { "x": "number", "y": "number", "z": "number" },
     "Rect": { "x": "number (min corner)", "z": "number (min corner)", "width": "number (along X)", "depth": "number (along Z)" },
@@ -65,7 +69,7 @@
       "archetype": "string (building manifest asset id)",
       "pos": "Vec3 (ground-center of footprint, y = 0)",
       "rotY": "number radians",
-      "yScale": "number (1.0)",
+      "yScale": "number (skyline height scale for function buildings, about 0.6..1.6; 1.0 for landmarks, gates, ruins and signs)",
       "litFraction": "number 0..1"
     },
     "StackedBuilding": {
@@ -76,6 +80,11 @@
       "$pieces": "tier_base at y=base.y+0*stackStep, tier_mid k=1..nMid at base.y+k*stackStep, tier_roof k=nMid+1. stackStep comes from the buildings manifest."
     },
     "PropInstance": { "name": "string (props manifest name)", "pos": "Vec3", "rotY": "number radians" },
+    "RoadTile": {
+      "kind": "'straight' | 'cross'  (street kit pieces road_straight / road_cross)",
+      "pos": "Vec3 (tile center, y = 0, x and z = 3 mod 6)",
+      "rotY": "number radians (0 runs along X, pi/2 along Z; 0 for cross)"
+    },
     "DisasmResponse": {
       "addr": "hex", "size": "hex", "truncated": "boolean",
       "decodedBytes": "number (<= 65536)",
@@ -89,7 +98,15 @@
   "layoutRules": {
     "stackThresholdBytes": 262144,
     "ruinSizeThresholdBytes": 1024,
-    "avenueWidthMeters": "fixed constant chosen by layout engine; districts separated by it",
+    "avenueWidthMeters": 6.0,
+    "roadTileMeters": 6.0,
+    "blockLots": "4 x 4 lots per block inside a district; a street follows every block, every third street is a 12 m arterial",
+    "lotSetbackMeters": 3.0,
+    "zoning": "the landmark and the biggest buildings take the lots nearest the district center",
+    "maxFunctions": 25000,
+    "maxStrings": 1200,
+    "maxRuinPercent": 8,
+    "skyline": "regular functions are ranked by size; percentile p picks shack/house (<0.20), shop_row/apartment_block (<0.50), office_tower (<0.78), skyscraper (<0.94), mega_tower; size >= stackThresholdBytes is a stack",
     "litFraction": "entry/export/function: clamp(0.15 + entropy/8*0.8, 0.15, 0.95); ruin: <= 0.10"
   }
 }

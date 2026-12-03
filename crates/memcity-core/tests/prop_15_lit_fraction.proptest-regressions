@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 11389d39aa510558f7b6842ff4119cab40b91ddfc30a47436bf34e81bee6a0d3 # shrinks to t1 = Tier1Data { sections: [Section { name: ".s0", vaddr: 268435456, vsize: 0, file_offset: 0, file_size: 0, section_type: Code, flags: SectionFlags { r: true, w: false, x: true } }], functions: [FunctionRecord { addr: 268435456, size: 0, raw_name: "sub_10000000", demangled_name: "sub_10000000", section_index: 0, role: Ruin, entropy: 0.0, source: Symbol }], functions_total: 1, strings: [], strings_total: 0, warnings: 0, entry_addr: None }
+cc 63550950dd4b0416fd66be9b9a3b87fc1e20090a13480abe39d59cbc546a06a2 # shrinks to t1 = Tier1Data { sections: [Section { name: ".s0", vaddr: 268435456, vsize: 0, file_offset: 0, file_size: 0, section_type: Code, flags: SectionFlags { r: true, w: false, x: true } }], functions: [FunctionRecord { addr: 268435456, size: 0, raw_name: "sub_10000000", demangled_name: "sub_10000000", section_index: 0, role: Ruin, entropy: 0.0, source: Symbol }], functions_total: 1, strings: [], strings_total: 0, warnings: 0, entry_addr: None }

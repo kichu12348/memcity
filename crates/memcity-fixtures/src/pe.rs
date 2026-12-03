@@ -48,15 +48,15 @@ const UNWIND_RVA: u64 = RDATA_RVA + 0x30;
 /// * entry: no symbol, no `.pdata` -> source `entry`, size = distance to next start, fallback name.
 /// * main / rust / cpp: COFF symbol (no size) + `.pdata` range -> source `symbol`, size from `.pdata`.
 /// * exported_fn: only in the export table, no `.pdata` -> source `export`, size = distance to next start.
-/// * ruins: only in `.pdata` -> source `exception_table`, fallback name, role `ruin`.
+/// * ruins: only in `.pdata` -> source `exception_table`, fallback name. Unnamed alone is not a ruin (stripped\n/// binaries have no names); they are only dead stubs when <= 16 bytes or constant fill, so role `function`.
 pub const FUNCTIONS: &[ExpectedFn] = &[
     ExpectedFn { addr: ENTRY_ADDR, size: 0x20, raw_name: "sub_140001000", demangled_name: "sub_140001000", role: "entry", source: "entry" },
     ExpectedFn { addr: MAIN_ADDR, size: 0x40, raw_name: "main", demangled_name: "main", role: "function", source: "symbol" },
     ExpectedFn { addr: RUST_ADDR, size: 0x20, raw_name: RUST_MANGLED, demangled_name: "core::fmt::write", role: "function", source: "symbol" },
     ExpectedFn { addr: CPP_ADDR, size: 0x20, raw_name: CPP_MANGLED, demangled_name: "foo::bar(int)", role: "function", source: "symbol" },
     ExpectedFn { addr: EXPORT_ADDR, size: 0x20, raw_name: "exported_fn", demangled_name: "exported_fn", role: "export", source: "export" },
-    ExpectedFn { addr: RUIN_SMALL_ADDR, size: 0x20, raw_name: "sub_1400010c0", demangled_name: "sub_1400010c0", role: "ruin", source: "exception_table" },
-    ExpectedFn { addr: RUIN_TALL_ADDR, size: 0x600, raw_name: "sub_1400010e0", demangled_name: "sub_1400010e0", role: "ruin", source: "exception_table" },
+    ExpectedFn { addr: RUIN_SMALL_ADDR, size: 0x20, raw_name: "sub_1400010c0", demangled_name: "sub_1400010c0", role: "function", source: "exception_table" },
+    ExpectedFn { addr: RUIN_TALL_ADDR, size: 0x600, raw_name: "sub_1400010e0", demangled_name: "sub_1400010e0", role: "function", source: "exception_table" },
 ];
 
 pub const STRINGS: &[ExpectedString] = &[

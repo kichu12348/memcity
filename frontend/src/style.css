@@ -399,3 +399,62 @@ input:focus-visible {
     opacity: 0.55;
   }
 }
+
+/* Camera modes (Orbit / Drive / Fly) */
+.modes {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.modes-caption {
+  color: var(--muted);
+  margin-right: 4px;
+}
+.modes button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.modes button.active {
+  background: var(--accent-cool);
+  color: #04102a;
+  border-color: var(--accent-cool);
+}
+.modes button.cruise.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.modes-hint {
+  font-size: 11px;
+  color: var(--muted);
+  text-shadow: 0 1px 2px #000;
+}
+.modes-hint[hidden] {
+  display: none;
+}
+
+/* Badge and notices */
+.badge {
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid #7a5a1c;
+  border-radius: 6px;
+}
+.notices {
+  margin: 0;
+  padding: 6px 10px 6px 24px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}

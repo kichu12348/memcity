@@ -1,4 +1,4 @@
-﻿//! Application state, router and handlers.
+//! Application state, router and handlers.
 use crate::addr::parse_addr;
 use crate::city::build_city_json;
 use crate::config::LlmConfig;
@@ -55,8 +55,10 @@ pub struct AppState {
 
 impl AppState {
     /// Runs the Layout_Engine on `tier1` using the embedded manifests and builds City_JSON once.
-    pub fn new(tier1: Tier1Data, input_path: impl Into<PathBuf>, llm: LlmConfig) -> Result<Self, String> {
+    pub fn new(mut tier1: Tier1Data, input_path: impl Into<PathBuf>, llm: LlmConfig) -> Result<Self, String> {
         let (buildings, props) = embedded_manifests()?;
+        // Roles in City_JSON must match what the layout draws (one entry, capped ruins and gates).
+        tier1.apply_effective_roles();
         let lay = layout(&tier1, &buildings, &props);
         Self::with_layout(tier1, &lay, input_path, llm)
     }

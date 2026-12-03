@@ -33,20 +33,17 @@ proptest! {
         prop_assert_eq!(l.buildings.len() + l.stacks.len(), t1.functions.len() + t1.strings.len());
     }
 
-    /// Grid order: within a district, buildings come in ascending address order, row-major.
+    /// Output order: within a district, buildings come in ascending address order (placement is
+    /// zoned, but the layout lists them by address).
     #[test]
-    fn grid_is_row_major_in_ascending_address_order(t1 in arb_tier1()) {
+    fn buildings_are_listed_in_ascending_address_order(t1 in arb_tier1()) {
         let l = run_layout(&t1);
         for d in &l.districts {
-            let funcs: Vec<(u64, f64, f64)> = l.buildings.iter()
+            let funcs: Vec<u64> = l.buildings.iter()
                 .filter(|b| b.func_index.map(|f| t1.functions[f].section_index) == Some(d.section_index))
-                .map(|b| (t1.functions[b.func_index.unwrap()].addr, b.pos.x, b.pos.z))
+                .map(|b| t1.functions[b.func_index.unwrap()].addr)
                 .collect();
-            prop_assert!(funcs.windows(2).all(|w| w[0].0 <= w[1].0));
-            // Row-major: z never decreases; within the same z, x increases.
-            for w in funcs.windows(2) {
-                prop_assert!(w[1].2 > w[0].2 || (w[1].2 == w[0].2 && w[1].1 > w[0].1));
-            }
+            prop_assert!(funcs.windows(2).all(|w| w[0] <= w[1]));
             let signs: Vec<u64> = l.buildings.iter()
                 .filter(|b| b.string_index.map(|s| t1.strings[s].section_index) == Some(d.section_index))
                 .map(|b| t1.strings[b.string_index.unwrap()].addr)

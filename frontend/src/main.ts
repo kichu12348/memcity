@@ -4,24 +4,33 @@ import { errorMessage, fetchCity, fetchDisasm, postExplain } from "./api";
 import type { AssetFailure, LoadedAssets } from "./assets/loader";
 import { loadAssets } from "./assets/loader";
 import { districtBounds, boundsCenter, boundsExtent } from "./render/bounds";
+import { cruiseRoute, findTallest } from "./render/autoCruise";
 import { CameraRig } from "./render/cameraRig";
 import { CallRoads, callRoadTargets } from "./render/callRoads";
 import { createGround } from "./render/ground";
 import type { CityModel } from "./render/instancing";
 import { RenderAssetError, buildCity, validateLayoutAssets } from "./render/instancing";
+import { BuildingCollider } from "./render/carCollision";
+import { ModeController } from "./render/modeController";
 import { PickIndex } from "./render/pickIndex";
 import { Picker, SelectionState } from "./render/picking";
 import { QualityController, RenderPipeline } from "./render/quality";
 import type { StorageLike } from "./render/quality";
 import { createNightScene, followShadowTarget } from "./render/scene";
+import { downtown, pickSpawn } from "./render/spawn";
+import { LampIndex, StreetLightPool, lampSpots } from "./render/streetLights";
+import { FrankenCar } from "./render/vehicle";
 import { createTimeUniform } from "./render/windowShader";
+import { mountBadge, mountNotices } from "./ui/badge";
 import { ExplainModel } from "./ui/explainButton";
 import { showErrorOverlay } from "./ui/errorOverlay";
 import { Minimap } from "./ui/minimap";
+import { mountModeToggle } from "./ui/modeToggle";
 import { mountQualityToggle } from "./ui/qualityToggle";
 import { mountSearch } from "./ui/search";
 import { SidePanel } from "./ui/sidePanel";
 import { Tooltip, tooltipContent } from "./ui/tooltip";
+import { Vector3 } from "three";
 
 function element<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const el = document.getElementById(id);
@@ -63,7 +72,7 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
   const night = createNightScene(canvas, bounds);
   const time = createTimeUniform();
   const model: CityModel = buildCity(layout, assets, time);
-  night.scene.add(createGround(layout.districts, bounds));
+  night.scene.add(createGround(layout.districts, bounds, layout.roads));
   night.scene.add(model.root);
 
   const pipeline = new RenderPipeline(night.renderer, night.scene, night.camera, night.sun);
@@ -76,6 +85,52 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
   // Lookups built once.
   const addrToIndex = new Map<string, number>();
   city.functions.forEach((fn, i) => addrToIndex.set(fn.addr, i));
+  // Default view: a dramatic low-angle look at the downtown skyline.
+  const skyline = downtown(model.anchors.values());
+  if (skyline) rig.skylineView(skyline, bounds);
+
+  // Street lights: a pool of warm point lights following the nearest lamps (off with Quality = Off).
+  const lampProp = assets.propsManifest.props.find((p) => p.name === "prop_streetlamp");
+  const lamps = new LampIndex(lampProp ? lampSpots(layout.props, lampProp.name, lampProp.nativeHeight) : []);
+  const streetLights = new StreetLightPool(night.scene, lamps);
+  quality.onChange((q) => {
+    streetLights.setEnabled(q !== "Off");
+  });
+  streetLights.setEnabled(quality.quality !== "Off");
+
+  // The Frankenrod and the camera modes (Orbit / Drive / Fly / Auto-Cruise).
+  const car = new FrankenCar(assets.streetkit.vehicle);
+  night.scene.add(car.root);
+  const entryIdx = city.entryAddr === null ? -1 : city.functions.findIndex((f) => f.addr === city.entryAddr);
+  const entryAnchor = model.anchors.get(entryIdx);
+  const spawn = pickSpawn(layout.roads, entryAnchor ?? center, { x: center.x, z: bounds.maxZ + 8 });
+  const tallest = findTallest(model.anchors.values());
+  const modes = new ModeController({
+    camera: night.camera,
+    canvas,
+    rig,
+    car,
+    spawn,
+    limits: {
+      minX: bounds.minX - 300,
+      maxX: bounds.maxX + 300,
+      minZ: bounds.minZ - 300,
+      maxZ: bounds.maxZ + 300,
+      ceiling: Math.max(300, (tallest?.topY ?? 0) * 3 + 100),
+    },
+    collider: new BuildingCollider(model.pickBoxes),
+    route: tallest ? cruiseRoute(layout.districts, tallest) : undefined,
+  });
+  mountModeToggle(element("mode-root", HTMLDivElement), modes);
+  // `?mode=drive` or `?mode=fly` starts in that mode.
+  const startMode = new URLSearchParams(window.location.search).get("mode");
+  if (startMode === "drive" || startMode === "fly") modes.setMode(startMode);
+  mountBadge(element("badge-root", HTMLDivElement), city.functions.length, city.functionsTotal);
+  const notices: string[] = [];
+  if (!assets.propsManifest.props.some((p) => p.name === "prop_neon_bollard")) {
+    notices.push('/assets/props/manifest.json does not list "prop_neon_bollard"; bollards are skipped');
+  }
+  mountNotices(element("notice-root", HTMLDivElement), notices);
 
   const selection = new SelectionState(model);
   const explain = new ExplainModel(city.llmAvailable, postExplain);
@@ -128,7 +183,11 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
     }
     statusEl.textContent = "";
     selection.select(idx);
-    if (focus) rig.focusOn(anchor.x, anchor.topY * 0.5, anchor.z, Math.max(anchor.size, anchor.topY));
+    if (focus) {
+      // Search results and call links fly the orbit camera to the building.
+      if (modes.mode !== "orbit") modes.setMode("orbit");
+      rig.focusOn(anchor.x, anchor.topY * 0.5, anchor.z, Math.max(anchor.size, anchor.topY));
+    }
   }
 
   // Tooltip + picking.
@@ -154,7 +213,8 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
   });
   const minimap = new Minimap(element("minimap-root", HTMLDivElement), layout.districts, bounds, {
     onMove: (x, z) => {
-      rig.moveTo(x, z);
+      if (modes.mode === "orbit") rig.moveTo(x, z);
+      else modes.teleport(x, z);
     },
   });
 
@@ -174,10 +234,12 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
 
   statusEl.textContent =
     `${String(city.functions.length)} functions, ${String(model.buildingInstances)} building pieces, ` +
-    `${String(model.propInstances)} props, ${String(model.meshCount)} draw calls`;
+    `${String(model.propInstances)} props, ${String(layout.roads.length)} road tiles, ${String(model.meshCount)} draw calls`;
 
   let last = performance.now();
   const start = last;
+  const focus = new Vector3();
+  const heading = new Vector3();
   const frame = (): void => {
     requestAnimationFrame(frame);
     const now = performance.now();
@@ -185,15 +247,20 @@ function startRenderer(city: CityJson, assets: LoadedAssets, overlayRoot: HTMLEl
     last = now;
     const elapsed = (now - start) / 1000;
     time.value = elapsed;
-    rig.update(dt);
+    // Car physics, wing animation (mixer.update) and the chase camera; orbit mode uses the rig.
+    modes.update(dt);
+    if (modes.mode === "orbit") rig.update(dt);
+    modes.focus(focus);
     picker.update();
-    if (pipeline.shadowsEnabled) followShadowTarget(night.sun, rig.target);
+    if (pipeline.shadowsEnabled) followShadowTarget(night.sun, focus);
+    streetLights.update(focus.x, focus.z);
     callRoads.update(elapsed);
+    night.camera.getWorldDirection(heading);
     minimap.update({
       x: night.camera.position.x,
       z: night.camera.position.z,
-      dirX: rig.target.x - night.camera.position.x,
-      dirZ: rig.target.z - night.camera.position.z,
+      dirX: heading.x,
+      dirZ: heading.z,
     });
     pipeline.render(dt);
   };

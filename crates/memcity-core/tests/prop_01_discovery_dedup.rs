@@ -82,7 +82,7 @@ proptest! {
             }
             let is_entry = group.iter().any(|c| c.is_entry);
             let is_export = group.iter().any(|c| c.is_export);
-            prop_assert_eq!(d.role, classify_role(is_entry, is_export, d.has_name));
+            prop_assert_eq!(d.role, classify_role(is_entry, is_export, d.has_name, d.size));
         }
     }
 }

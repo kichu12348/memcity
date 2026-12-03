@@ -25,16 +25,18 @@ proptest! {
     #[test]
     fn engine_lit_fractions(t1 in arb_tier1()) {
         let l = run_layout(&t1);
+        let roles = effective(&t1);
         for b in l.buildings.iter().filter(|b| b.func_index.is_some()) {
-            let f = &t1.functions[b.func_index.unwrap()];
-            prop_assert_eq!(b.lit_fraction, lit_fraction(f.role, f.entropy));
-            if f.role == FunctionRole::Ruin {
+            let i = b.func_index.unwrap();
+            let f = &t1.functions[i];
+            prop_assert_eq!(b.lit_fraction, lit_fraction(roles[i], f.entropy));
+            if roles[i] == FunctionRole::Ruin {
                 prop_assert!(b.lit_fraction <= 0.10);
             }
         }
         for s in &l.stacks {
             let f = &t1.functions[s.func_index];
-            prop_assert_eq!(s.lit_fraction, lit_fraction(f.role, f.entropy));
+            prop_assert_eq!(s.lit_fraction, lit_fraction(roles[s.func_index], f.entropy));
         }
         for b in l.buildings.iter().filter(|b| b.string_index.is_some()) {
             prop_assert!((0.0..=1.0).contains(&b.lit_fraction));

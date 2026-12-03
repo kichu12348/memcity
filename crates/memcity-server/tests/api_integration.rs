@@ -71,12 +71,12 @@ async fn check_fixture(file_name: &str) {
 
     assert_eq!(
         keys(&city),
-        set(&["sections", "functions", "strings", "stringsTotal", "warnings", "entryAddr", "layout", "llmAvailable"]),
+        set(&["sections", "functions", "functionsTotal", "strings", "stringsTotal", "warnings", "entryAddr", "layout", "llmAvailable"]),
         "{file_name}: top-level keys"
     );
     assert_eq!(
         keys(&city["layout"]),
-        set(&["districts", "buildings", "stacks", "props"]),
+        set(&["districts", "buildings", "stacks", "props", "roads"]),
         "{file_name}: layout keys"
     );
     assert_eq!(city["llmAvailable"], false, "{file_name}: no key configured");

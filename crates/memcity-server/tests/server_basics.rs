@@ -1,4 +1,4 @@
-﻿mod common;
+mod common;
 
 use axum::routing::get;
 use axum::Router;
@@ -157,7 +157,7 @@ async fn city_is_served_from_one_cached_buffer() {
 async fn serves_manifests_and_glb_with_correct_content_types() {
     let (addr, _dir, _s) = synthetic_server().await;
     let c = http();
-    for kind in ["buildings", "props"] {
+    for kind in ["buildings", "props", "streetkit"] {
         let url = format!("http://{addr}/assets/{kind}/manifest.json");
         let resp = c.get(&url).send().await.unwrap();
         assert_eq!(resp.status().as_u16(), 200, "{url}");
@@ -166,7 +166,7 @@ async fn serves_manifests_and_glb_with_correct_content_types() {
         let on_disk = std::fs::read(repo_root().join(format!("assets/{kind}/manifest.json"))).unwrap();
         assert_eq!(&served[..], &on_disk[..], "manifest served verbatim");
     }
-    for (kind, file) in [("buildings", "shack.glb"), ("buildings", "tier_roof.glb"), ("props", "prop_pumpkin.glb")] {
+    for (kind, file) in [("buildings", "shack.glb"), ("buildings", "tier_roof.glb"), ("props", "prop_pumpkin.glb"), ("streetkit", "vehicle_frankenrod.glb")] {
         let url = format!("http://{addr}/assets/{kind}/{file}");
         let resp = c.get(&url).send().await.unwrap();
         assert_eq!(resp.status().as_u16(), 200, "{url}");
@@ -188,6 +188,8 @@ async fn non_glb_asset_files_are_never_served() {
         "/assets/buildings/lineup_all.blend",
         "/assets/props/build_props.py",
         "/assets/props/lineup.png",
+        "/assets/streetkit/build_frankenrod.py",
+        "/assets/streetkit/vehicle_frankenrod.png",
         "/assets/props/missing.glb",
         "/assets/buildings/",
     ] {

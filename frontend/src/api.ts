@@ -88,16 +88,29 @@ export interface PropInstance {
   rotY: number;
 }
 
+/** `road_straight` (runs along X at rotY 0, along Z at rotY pi/2) or `road_cross` (intersection). */
+export type RoadKind = "straight" | "cross";
+
+/** One 6 m x 6 m road tile, centered on `pos` (y = 0), snapped to the 6 m lattice. */
+export interface RoadTile {
+  kind: RoadKind;
+  pos: Vec3;
+  rotY: number;
+}
+
 export interface Layout {
   districts: District[];
   buildings: Building[];
   stacks: StackedBuilding[];
   props: PropInstance[];
+  roads: RoadTile[];
 }
 
 export interface CityJson {
   sections: Section[];
   functions: FunctionRecord[];
+  /** Functions found in the binary. Larger than `functions.length` when only the largest are shown. */
+  functionsTotal: number;
   strings: StringRecord[];
   stringsTotal: number;
   warnings: number;
@@ -255,7 +268,9 @@ function isCityJson(value: unknown): value is CityJson {
     Array.isArray(layout["districts"]) &&
     Array.isArray(layout["buildings"]) &&
     Array.isArray(layout["stacks"]) &&
-    Array.isArray(layout["props"])
+    Array.isArray(layout["props"]) &&
+    Array.isArray(layout["roads"]) &&
+    typeof value["functionsTotal"] === "number"
   );
 }
 

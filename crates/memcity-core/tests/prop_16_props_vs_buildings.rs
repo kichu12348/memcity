@@ -30,12 +30,13 @@ proptest! {
     fn required_props_are_present(t1 in arb_tier1()) {
         use memcity_core::FunctionRole::*;
         let l = run_layout(&t1);
+        let roles = effective(&t1);
         let n = |name: &str| l.props.iter().filter(|p| p.name == name).count();
         let placed = |i: usize| l.buildings.iter().any(|b| b.func_index == Some(i));
-        let ruins = t1.functions.iter().enumerate().filter(|(i, f)| f.role == Ruin && placed(*i)).count();
-        let special = t1.functions.iter().enumerate().filter(|(i, f)| matches!(f.role, Entry | Export) && placed(*i)).count();
+        let ruins = t1.functions.iter().enumerate().filter(|(i, _)| roles[*i] == Ruin && placed(*i)).count();
+        let special = t1.functions.iter().enumerate().filter(|(i, _)| matches!(roles[*i], Entry | Export) && placed(*i)).count();
         let high = t1.functions.iter().enumerate()
-            .filter(|(i, f)| f.role != Ruin && f.entropy >= 7.0 && (placed(*i) || l.stacks.iter().any(|s| s.func_index == *i)))
+            .filter(|(i, f)| roles[*i] != Ruin && f.entropy >= 7.0 && (placed(*i) || l.stacks.iter().any(|s| s.func_index == *i)))
             .count();
         prop_assert_eq!(n("prop_tombstone"), ruins);
         prop_assert_eq!(n("prop_pumpkin"), 4 * special);

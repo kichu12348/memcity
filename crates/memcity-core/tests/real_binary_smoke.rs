@@ -15,7 +15,8 @@ fn parses_own_test_executable() {
     assert!(!t1.functions.is_empty(), "a real Rust binary has thousands of functions");
     assert!(t1.functions.windows(2).all(|w| w[0].addr < w[1].addr));
     assert!(t1.strings.windows(2).all(|w| w[0].addr <= w[1].addr));
-    assert!(t1.strings.len() <= 5000 && t1.strings_total >= t1.strings.len());
+    assert!(t1.strings.len() <= memcity_core::strings::MAX_RECORDS && t1.strings_total >= t1.strings.len());
+    assert!(t1.functions.len() <= memcity_core::parser::MAX_FUNCTIONS && t1.total_functions() >= t1.functions.len());
     for f in &t1.functions {
         let s = &t1.sections[f.section_index];
         assert!(s.flags.x);

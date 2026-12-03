@@ -1,4 +1,4 @@
-﻿//! Tier 1 data model. Serialized (camelCase, lowercase enums, hex addresses) into City_JSON.
+//! Tier 1 data model. Serialized (camelCase, lowercase enums, hex addresses) into City_JSON.
 use crate::hexaddr;
 use serde::{Deserialize, Serialize};
 
@@ -84,7 +84,11 @@ pub struct Tier1Data {
     pub sections: Vec<Section>,
     /// Sorted ascending by address.
     pub functions: Vec<FunctionRecord>,
-    /// Sorted ascending by address, at most 5000.
+    /// Functions found in the binary. Greater than `functions.len()` when only the largest
+    /// `parser::MAX_FUNCTIONS` are kept. `0` (old data) means "same as `functions.len()`".
+    #[serde(default)]
+    pub functions_total: usize,
+    /// Sorted ascending by address, at most `strings::MAX_RECORDS` (the top meaningful, deduplicated strings).
     pub strings: Vec<StringRecord>,
     /// Total strings found (may exceed `strings.len()`).
     pub strings_total: usize,
@@ -95,6 +99,20 @@ pub struct Tier1Data {
 }
 
 impl Tier1Data {
+    /// Applies the city-wide role limits (one entry, ruins <= 8%, capped gates) to the records,
+    /// so the roles in City_JSON match what the layout draws. Idempotent.
+    pub fn apply_effective_roles(&mut self) {
+        let roles = crate::roles::effective_roles(&self.functions, self.entry_addr);
+        for (f, r) in self.functions.iter_mut().zip(roles) {
+            f.role = r;
+        }
+    }
+
+    /// Number of functions found in the binary (at least the number kept).
+    pub fn total_functions(&self) -> usize {
+        self.functions_total.max(self.functions.len())
+    }
+
     /// File-backed byte range `(file_offset, len)` of a function, or `None` if it has zero file-backed bytes.
     /// `len` is clamped to what the containing section actually stores in the file.
     pub fn function_file_range(&self, f: &FunctionRecord) -> Option<(u64, u64)> {

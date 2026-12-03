@@ -6,7 +6,10 @@ memcity turns a compiled x86-64 binary (PE32+ or ELF64) into a navigable 3D nigh
 - Window lighting reflects code entropy (more entropy, more lit windows).
 - Outgoing calls of the selected function become glowing **call roads**.
 - Halloween props (streetlamps, pumpkins, dead trees, tombstones, wisps, iron fences) mark avenues, special code and ruins.
-- Entry point = `landmark_clocktower`. Exports = `gate`. Unnamed functions = `ruin_small` / `ruin_tall`.
+- Entry point = `landmark_clocktower` (one per city). Exports = `gate` (capped). Dead stubs (zero-size, tiny unnamed, constant fill) = `ruin_small` / `ruin_tall` (at most 8%). Every other function is a regular building whose archetype and height come from its percentile in the binary's own size distribution.
+- A planned city: 6 m corridors between districts, blocks of 4 x 4 lots inside each district separated by streets (every third an arterial), downtown (biggest buildings, landmark) at the center, small buildings and ruins outward. Roads are painted into the ground texture; streetlamps stand on the curbs and a warm point-light pool follows the nearest lamps. The car drives on the streets and cannot pass through buildings.
+- A flyable Frankenstein hot rod (Orbit / Drive / Fly / Auto-Cruise) with animated bat wings.
+- At most 25,000 functions are drawn (the largest by size); the HUD says "Showing top 25,000 of N functions". At most 1,200 meaningful, deduplicated rodata strings become signs.
 - Functions of 262144 bytes or more become stacked towers (`tier_base` + N x `tier_mid` + `tier_roof`).
 
 ## Usage

@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import {
+  AnimationClip,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Vector3,
+} from "three";
 import type { Building, Layout, StackedBuilding } from "../api";
 import type { LoadedAssets, LoadedModel } from "../assets/loader";
 import type { BuildingAsset, BuildingRole } from "../assets/manifest";
@@ -53,6 +62,18 @@ const ids: [string, BuildingRole, number][] = [
 function assets(): LoadedAssets {
   const list = ids.map(([id, role, h]) => asset(id, role, h));
   return {
+    streetkit: {
+      manifest: {
+        vehicle: { role: "vehicle", file: "vehicle_frankenrod.glb", animations: [], triangles: 1, bbox: { width: 5, length: 4, height: 2 } },
+      },
+      vehicle: {
+        path: "/assets/streetkit/vehicle_frankenrod.glb",
+        scene: new Group(),
+        animations: [],
+        foldClip: new AnimationClip("WingFold", 1, []),
+        flapClip: new AnimationClip("WingFlap", 1, []),
+      },
+    },
     buildingManifest: { units: "meters", bboxAxes: "Blender XYZ", gltfUpAxis: "Y", stackStep: 2.0, assets: list },
     propsManifest: {
       units: "meters",
@@ -88,6 +109,7 @@ function layout(n: number, stacks: StackedBuilding[] = []): Layout {
       { name: "prop_pumpkin", pos: { x: 1, y: 0, z: 1 }, rotY: 0 },
       { name: "prop_pumpkin", pos: { x: 2, y: 0, z: 2 }, rotY: 1 },
     ],
+    roads: [],
   };
 }
 

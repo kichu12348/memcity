@@ -1,8 +1,8 @@
-﻿//! Archetype mapping: role + size -> Building_Manifest asset id (or a stacked building).
+﻿//! Archetype mapping: role -> Building_Manifest asset id (or a stacked building).
 //!
-//! Size-bucket bounds come from the manifest (`sizeRangeBytes` of role `function` assets). Only
-//! `STACK_THRESHOLD` and `RUIN_SIZE_THRESHOLD` are constants; a `null` upper bound (mega_tower) is
-//! treated as `STACK_THRESHOLD`.
+//! Landmarks, gates and ruins are fixed by role. Regular functions get their archetype from the
+//! binary's own size distribution (see `skyline.rs`), not from fixed byte buckets. Only
+//! `STACK_THRESHOLD` and `RUIN_SIZE_THRESHOLD` are constants.
 use super::{RUIN_SIZE_THRESHOLD, STACK_THRESHOLD};
 use crate::manifest::BuildingManifest;
 use crate::FunctionRole;
@@ -16,43 +16,30 @@ pub enum Archetype {
     Stack,
 }
 
-/// Effective `[min, max)` of a size bucket (`max = None` means up to `STACK_THRESHOLD`).
-fn bucket(range: (u64, Option<u64>)) -> (u64, u64) {
-    (range.0, range.1.unwrap_or(STACK_THRESHOLD))
+/// Function archetypes from smallest to tallest. Each skyline band picks from this ladder.
+pub const LADDER: [&str; 7] =
+    ["shack", "house", "shop_row", "apartment_block", "office_tower", "skyscraper", "mega_tower"];
+
+/// The ladder rung at `index`, or the nearest rung the manifest actually has.
+/// `None` only when the manifest has no ladder asset at all.
+pub fn ladder_id(manifest: &BuildingManifest, index: usize) -> Option<&'static str> {
+    let index = index.min(LADDER.len() - 1);
+    (0..LADDER.len())
+        .flat_map(|d| [index.checked_sub(d), Some(index + d)])
+        .flatten()
+        .filter(|&i| i < LADDER.len())
+        .map(|i| LADDER[i])
+        .find(|id| manifest.asset(id).is_some())
 }
 
-/// Asset id of the role-`function` bucket containing `size` (`size < STACK_THRESHOLD`).
-///
-/// If the manifest has a hole, falls back to the bucket with the greatest lower bound that is not
-/// above `size`, else to the bucket with the smallest lower bound. `None` only when the manifest
-/// has no sized role-`function` assets.
-pub fn function_bucket(manifest: &BuildingManifest, size: u64) -> Option<&str> {
-    let mut best_below: Option<(u64, &str)> = None;
-    let mut lowest: Option<(u64, &str)> = None;
-    for a in manifest.assets.iter().filter(|a| a.role == "function") {
-        let Some(range) = a.size_range_bytes else { continue };
-        let (min, max) = bucket(range);
-        if size >= min && size < max {
-            return Some(&a.id);
-        }
-        if min <= size && best_below.map_or(true, |(m, _)| min > m) {
-            best_below = Some((min, &a.id));
-        }
-        if lowest.map_or(true, |(m, _)| min < m) {
-            lowest = Some((min, &a.id));
-        }
-    }
-    best_below.or(lowest).map(|(_, id)| id)
-}
-
-/// Archetype for a function of `role` and `size` bytes.
+/// Archetype for a role that does not depend on the size distribution.
 ///
 /// * entry -> `landmark_clocktower`, export -> `gate`
 /// * ruin -> `ruin_small` below 1024 bytes, else `ruin_tall`
-/// * function below 262144 -> manifest size bucket; at or above -> [`Archetype::Stack`]
+/// * function with `size >= STACK_THRESHOLD` -> [`Archetype::Stack`]
 ///
-/// `None` when the manifest lacks the needed asset.
-pub fn archetype_for(role: FunctionRole, size: u64, manifest: &BuildingManifest) -> Option<Archetype> {
+/// `None` for any other function (the skyline decides) or when the manifest lacks the asset.
+pub fn fixed_for(role: FunctionRole, size: u64, manifest: &BuildingManifest) -> Option<Archetype> {
     let fixed = |id: &str| manifest.asset(id).map(|a| Archetype::Id(a.id.clone()));
     match role {
         FunctionRole::Entry => fixed("landmark_clocktower"),
@@ -64,13 +51,8 @@ pub fn archetype_for(role: FunctionRole, size: u64, manifest: &BuildingManifest)
                 fixed("ruin_tall")
             }
         }
-        FunctionRole::Function => {
-            if size >= STACK_THRESHOLD {
-                Some(Archetype::Stack)
-            } else {
-                function_bucket(manifest, size).map(|id| Archetype::Id(id.to_string()))
-            }
-        }
+        FunctionRole::Function if size >= STACK_THRESHOLD => Some(Archetype::Stack),
+        FunctionRole::Function => None,
     }
 }
 
@@ -88,23 +70,32 @@ mod tests {
     }
 
     #[test]
-    fn boundaries() {
+    fn ladder_resolves_every_rung() {
         let m = manifest();
-        let id = |s| function_bucket(&m, s).unwrap().to_string();
-        assert_eq!(id(0), "shack");
-        assert_eq!(id(63), "shack");
-        assert_eq!(id(64), "house");
-        assert_eq!(id(255), "house");
-        assert_eq!(id(256), "shop_row");
-        assert_eq!(id(1023), "shop_row");
-        assert_eq!(id(1024), "apartment_block");
-        assert_eq!(id(4095), "apartment_block");
-        assert_eq!(id(4096), "office_tower");
-        assert_eq!(id(16383), "office_tower");
-        assert_eq!(id(16384), "skyscraper");
-        assert_eq!(id(65535), "skyscraper");
-        assert_eq!(id(65536), "mega_tower");
-        assert_eq!(id(262_143), "mega_tower");
-        assert_eq!(archetype_for(FunctionRole::Function, 262_144, &m), Some(Archetype::Stack));
+        for (i, id) in LADDER.iter().enumerate() {
+            assert_eq!(ladder_id(&m, i), Some(*id));
+        }
+        assert_eq!(ladder_id(&m, 99), Some("mega_tower"));
+    }
+
+    #[test]
+    fn ladder_falls_back_to_the_nearest_rung() {
+        let mut m = manifest();
+        m.assets.retain(|a| a.id != "skyscraper");
+        assert_eq!(ladder_id(&m, 5), Some("office_tower"));
+        m.assets.retain(|a| a.id != "office_tower" && a.id != "mega_tower");
+        assert_eq!(ladder_id(&m, 6), Some("apartment_block"));
+    }
+
+    #[test]
+    fn fixed_roles() {
+        let m = manifest();
+        let id = |s: &str| Some(Archetype::Id(s.to_string()));
+        assert_eq!(fixed_for(FunctionRole::Entry, 5, &m), id("landmark_clocktower"));
+        assert_eq!(fixed_for(FunctionRole::Export, 5, &m), id("gate"));
+        assert_eq!(fixed_for(FunctionRole::Ruin, 1023, &m), id("ruin_small"));
+        assert_eq!(fixed_for(FunctionRole::Ruin, 1024, &m), id("ruin_tall"));
+        assert_eq!(fixed_for(FunctionRole::Function, 262_144, &m), Some(Archetype::Stack));
+        assert_eq!(fixed_for(FunctionRole::Function, 262_143, &m), None);
     }
 }

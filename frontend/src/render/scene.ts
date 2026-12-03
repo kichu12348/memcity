@@ -21,7 +21,7 @@ import { boundsCenter, boundsExtent } from "./bounds";
 export const NIGHT_BACKGROUND = 0x090f2b;
 export const FOG_COLOR = 0x090f2b;
 export const SUN_COLOR = 0x8aa8ff;
-export const SUN_INTENSITY = 9.0;
+export const SUN_INTENSITY = 3.2;
 export const AMBIENT_COLOR = 0x4a63a8;
 export const AMBIENT_INTENSITY = 0.15;
 export const SHADOW_RADIUS = 140;

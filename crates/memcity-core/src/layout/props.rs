@@ -2,7 +2,9 @@
 //! from the manifest is skipped silently.
 //!
 //! Rules (all in whole millimeters, see `grid.rs`):
-//! * `prop_streetlamp`: both sides of every Avenue, every `LAMP_SPACING` along it, `LAMP_INSET` from the edge.
+//! * `prop_streetlamp`: both curbs of every straight road tile whose index along the road is a
+//!   multiple of 3 (every 18 m), `LAMP_INSET` from the tile edge, arm pointing at the street.
+//! * `prop_neon_bollard` (when the props manifest has it): same curbs, on the tiles in between.
 //! * `prop_iron_fence`: ring `FENCE_INSET` inside the edge of every special District, one fence per
 //!   footprint width.
 //! * `prop_pumpkin`: up to 4 around every `landmark_clocktower` / `gate` (building cell corners).
@@ -15,17 +17,19 @@
 //! they can never touch another cell's building or props. Every candidate position is checked
 //! against the building footprint and the props already placed in the same cell. Rotations are
 //! multiples of 90 degrees, chosen by a fixed-seed integer hash (no trigonometry, no RNG).
-use super::grid::{mix, mm_ceil, to_m, Box2, Mm};
+use super::grid::{mix, mm_ceil, to_m, Box2, Mm, ROAD_TILE};
+use super::roads::{Kind, RoadMap, Tile};
 use super::{PropInstance, Vec3, quantize};
 use crate::manifest::PropsManifest;
 use std::f64::consts::FRAC_PI_2;
 
 /// Fixed seed for all pseudo-random prop variation.
 pub const PROP_SEED: u64 = 0x006D_656D_6369_7479_u64;
-/// Distance between streetlamps along an Avenue (mm).
-pub const LAMP_SPACING: Mm = 16_000;
-/// Lamp center distance from the Avenue edge (mm).
-pub const LAMP_INSET: Mm = 1_500;
+/// Curb props stand on every straight tile whose index along the road is a multiple of this
+/// (3 tiles = 18 m between lamps on one curb).
+pub const CURB_PERIOD: i64 = 3;
+/// Curb prop center distance from the road edge (mm).
+pub const LAMP_INSET: Mm = 600;
 /// Fence center line distance inside the District edge (mm).
 pub const FENCE_INSET: Mm = 1_000;
 /// Margin tree center distance inside the District edge (mm).
@@ -65,6 +69,7 @@ impl Spec {
 #[derive(Debug, Clone, Default)]
 pub struct PropSpecs {
     pub lamp: Option<Spec>,
+    pub bollard: Option<Spec>,
     pub fence: Option<Spec>,
     pub pumpkin: Option<Spec>,
     pub tree: Option<Spec>,
@@ -83,6 +88,7 @@ impl PropSpecs {
         };
         PropSpecs {
             lamp: get("prop_streetlamp"),
+            bollard: get("prop_neon_bollard"),
             fence: get("prop_iron_fence"),
             pumpkin: get("prop_pumpkin"),
             tree: get("prop_dead_tree"),
@@ -188,7 +194,7 @@ pub fn tree_in_cell(specs: &PropSpecs, cell: &Box2, key: u64, out: &mut Vec<Prop
 }
 
 /// Dead trees in the District margin: four corners plus one every `TREE_SPACING` along each side.
-pub fn margin_trees(specs: &PropSpecs, rect: &Box2, key: u64, out: &mut Vec<PropInstance>) {
+pub fn margin_trees(specs: &PropSpecs, rect: &Box2, key: u64, roads: &RoadMap, out: &mut Vec<PropInstance>) {
     let Some(sp) = &specs.tree else { return };
     let (x0, x1) = (rect.x0 + TREE_INSET, rect.x1 - TREE_INSET);
     let (z0, z1) = (rect.z0 + TREE_INSET, rect.z1 - TREE_INSET);
@@ -198,8 +204,12 @@ pub fn margin_trees(specs: &PropSpecs, rect: &Box2, key: u64, out: &mut Vec<Prop
     let rot = |n: u64| (mix(PROP_SEED, key, 30 + n) % 4) as u8;
     let mut n = 0u64;
     let mut put = |x: Mm, z: Mm, out: &mut Vec<PropInstance>| {
-        out.push(sp.instance(x, z, rot(n)));
+        let r = rot(n);
         n += 1;
+        // Avenues cross the margin to reach the corridors: keep them clear.
+        if !roads.hits(&Box2::around(x, z, sp.w.max(sp.d), sp.w.max(sp.d))) {
+            out.push(sp.instance(x, z, r));
+        }
     };
     for (x, z) in [(x0, z0), (x1, z0), (x1, z1), (x0, z1)] {
         put(x, z, out);
@@ -220,7 +230,7 @@ pub fn margin_trees(specs: &PropSpecs, rect: &Box2, key: u64, out: &mut Vec<Prop
 }
 
 /// Iron fence ring along the perimeter of a special District.
-pub fn fence_ring(specs: &PropSpecs, rect: &Box2, out: &mut Vec<PropInstance>) {
+pub fn fence_ring(specs: &PropSpecs, rect: &Box2, roads: &RoadMap, out: &mut Vec<PropInstance>) {
     let Some(sp) = &specs.fence else { return };
     if sp.w <= 0 {
         return;
@@ -232,8 +242,11 @@ pub fn fence_ring(specs: &PropSpecs, rect: &Box2, out: &mut Vec<PropInstance>) {
         let start = x0 + ((x1 - x0) - n * sp.w) / 2 + sp.w / 2;
         for k in 0..n {
             let x = start + k * sp.w;
-            out.push(sp.instance(x, rect.z0 + FENCE_INSET, 0));
-            out.push(sp.instance(x, rect.z1 - FENCE_INSET, 0));
+            for z in [rect.z0 + FENCE_INSET, rect.z1 - FENCE_INSET] {
+                if !roads.hits(&Box2::around(x, z, sp.w, sp.d)) {
+                    out.push(sp.instance(x, z, 0));
+                }
+            }
         }
     }
     // Vertical runs (left, right): rotated 90 degrees, kept clear of the horizontal runs' corners.
@@ -243,28 +256,54 @@ pub fn fence_ring(specs: &PropSpecs, rect: &Box2, out: &mut Vec<PropInstance>) {
         let start = z0 + ((z1 - z0) - n * sp.w) / 2 + sp.w / 2;
         for k in 0..n {
             let z = start + k * sp.w;
-            out.push(sp.instance(rect.x0 + FENCE_INSET, z, 1));
-            out.push(sp.instance(rect.x1 - FENCE_INSET, z, 3));
+            for (x, rot) in [(rect.x0 + FENCE_INSET, 1u8), (rect.x1 - FENCE_INSET, 3u8)] {
+                if !roads.hits(&Box2::around(x, z, sp.d, sp.w)) {
+                    out.push(sp.instance(x, z, rot));
+                }
+            }
         }
     }
 }
 
-/// Streetlamps on both long sides of one Avenue strip. `vertical` strips run along Z.
-pub fn avenue_lamps(specs: &PropSpecs, strip: &Box2, vertical: bool, out: &mut Vec<PropInstance>) {
-    let Some(sp) = &specs.lamp else { return };
-    if vertical {
-        let n = strip.depth() / LAMP_SPACING;
-        for k in 0..n {
-            let z = strip.z0 + k * LAMP_SPACING + LAMP_SPACING / 2;
-            out.push(sp.instance(strip.x0 + LAMP_INSET, z, 0));
-            out.push(sp.instance(strip.x1 - LAMP_INSET, z, 2));
-        }
-    } else {
-        let n = strip.width() / LAMP_SPACING;
-        for k in 0..n {
-            let x = strip.x0 + k * LAMP_SPACING + LAMP_SPACING / 2;
-            out.push(sp.instance(x, strip.z0 + LAMP_INSET, 1));
-            out.push(sp.instance(x, strip.z1 - LAMP_INSET, 3));
+/// Streetlamps (and neon bollards) on both curbs of every straight road tile.
+///
+/// Lamps sit on tiles whose index along the road is a multiple of `CURB_PERIOD`, bollards on the
+/// next tile. The lamp arm extends along its local +X, so each lamp is rotated to point at the
+/// street: rotations 0 / 2 for roads along Z (curbs at low / high X), 3 / 1 for roads along X
+/// (curbs at low / high Z). Cross tiles get nothing.
+pub fn curb_props(specs: &PropSpecs, tiles: &[Tile], roads: &RoadMap, out: &mut Vec<PropInstance>) {
+    let off = ROAD_TILE / 2 - LAMP_INSET;
+    for t in tiles {
+        let along_z = match t.kind {
+            Kind::Cross => continue,
+            Kind::Straight => false,
+            Kind::StraightZ => true,
+        };
+        let along = if along_z { t.iz } else { t.ix };
+        let phase = along.rem_euclid(CURB_PERIOD);
+        let spec = match phase {
+            0 => &specs.lamp,
+            1 => &specs.bollard,
+            _ => continue,
+        };
+        let Some(sp) = spec else { continue };
+        let (cx, cz) = t.center();
+        // A curb exists only where the next tile is not road (not inside a wide arterial and
+        // not at the mouth of a side street).
+        if along_z {
+            if !roads.contains(t.ix - 1, t.iz) {
+                out.push(sp.instance(cx - off, cz, 0));
+            }
+            if !roads.contains(t.ix + 1, t.iz) {
+                out.push(sp.instance(cx + off, cz, 2));
+            }
+        } else {
+            if !roads.contains(t.ix, t.iz - 1) {
+                out.push(sp.instance(cx, cz - off, 3));
+            }
+            if !roads.contains(t.ix, t.iz + 1) {
+                out.push(sp.instance(cx, cz + off, 1));
+            }
         }
     }
 }

@@ -103,7 +103,7 @@ interface PropPending {
   rotY: number;
 }
 
-interface Primitive {
+export interface Primitive {
   materialName: string;
   geometry: BufferGeometry;
   material: Material;
@@ -138,7 +138,7 @@ export function validateLayoutAssets(layout: Layout, assets: LoadedAssets): Asse
   return failures;
 }
 
-function extractPrimitives(model: LoadedModel): Primitive[] {
+export function extractPrimitives(model: LoadedModel): Primitive[] {
   model.root.updateMatrixWorld(true);
   const out: Primitive[] = [];
   const problems: AssetFailure[] = [];
@@ -165,7 +165,7 @@ const tmpQuat = new Quaternion();
 const tmpEuler = new Euler();
 const tmpMat = new Matrix4();
 
-function composeInto(
+export function composeInto(
   target: Float32Array,
   index: number,
   x: number,

@@ -23,9 +23,9 @@ export const FLICKER_SUBSET_FRACTION = 0.18;
 /** Windows of ruin archetypes are additionally dimmed to this factor. */
 export const RUIN_DIM_FACTOR = 0.55;
 /** HDR emissive intensity of a lit window (above the bloom threshold). */
-export const WINDOW_INTENSITY = 1.7;
+export const WINDOW_INTENSITY = 1.3;
 /** HDR emissive intensity of windows of the selected building. */
-export const SELECTED_INTENSITY = 2.6;
+export const SELECTED_INTENSITY = 2.2;
 
 export const WARM_TUNGSTEN = new Color(1.0, 0.7, 0.36);
 export const COOL_TONE = new Color(0.55, 0.74, 1.0);

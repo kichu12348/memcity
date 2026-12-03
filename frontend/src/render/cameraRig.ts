@@ -6,6 +6,7 @@
 import type { PerspectiveCamera } from "three";
 import { Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { Bounds } from "./bounds";
 
 export type FlyKey = "forward" | "back" | "left" | "right" | "up" | "down";
 
@@ -64,6 +65,7 @@ export class CameraRig {
   readonly controls: OrbitControls;
   private readonly pressed = new Set<FlyKey>();
   private fast = false;
+  private keysEnabled = true;
   private tween: Tween | undefined;
   private readonly cleanup: (() => void)[] = [];
   private readonly fwd = new Vector3();
@@ -93,6 +95,7 @@ export class CameraRig {
     });
 
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (!this.keysEnabled) return;
       if (isTypingTarget(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.fast = true;
       const key = flyKeyFor(e.code);
@@ -124,6 +127,44 @@ export class CameraRig {
     return this.controls.target;
   }
 
+  /**
+   * Orbit mode on/off. When off (Drive / Fly), the mouse orbit and the free-fly keys are inert so
+   * the car controls own the camera and the W/A/S/D/E/Q keys.
+   */
+  setEnabled(enabled: boolean): void {
+    this.controls.enabled = enabled;
+    this.keysEnabled = enabled;
+    this.tween = undefined;
+    if (!enabled) {
+      this.pressed.clear();
+      this.fast = false;
+    }
+  }
+
+  /** Hands the camera back to orbit mode, looking at `(x, y, z)` from where the camera is now. */
+  resumeAt(x: number, y: number, z: number): void {
+    this.controls.target.set(x, y, z);
+    this.controls.update();
+  }
+
+  /**
+   * The default view: a dramatic low-angle look across the skyline from just outside the
+   * south-west edge of the city, a little above the roofs of the tallest towers, instead of a flat
+   * top-down map. `focus` is the downtown (the tallest buildings), `bounds` the city rectangle.
+   */
+  skylineView(focus: { x: number; z: number; topY: number }, bounds: Bounds): void {
+    const azimuth = Math.PI * 0.2;
+    const dx = -Math.sin(azimuth);
+    const dz = Math.cos(azimuth);
+    // Distance along the view ray to leave the city, so the camera is not among the towers.
+    const tx = dx < 0 ? (focus.x - bounds.minX) / -dx : (bounds.maxX - focus.x) / dx;
+    const tz = dz < 0 ? (focus.z - bounds.minZ) / -dz : (bounds.maxZ - focus.z) / dz;
+    const dist = Math.min(Math.max(Math.min(tx, tz) + 70, 110), 1500);
+    this.tween = undefined;
+    this.controls.target.set(focus.x, Math.max(focus.topY * 0.5, 10), focus.z);
+    this.camera.position.set(focus.x + dx * dist, Math.max(focus.topY * 1.1, 24), focus.z + dz * dist);
+    this.controls.update();
+  }
   /** Smoothly moves the orbit target to (x, y, z) at a distance suited to `size` meters. */
   focusOn(x: number, y: number, z: number, size: number): void {
     const toTarget = new Vector3(x, Math.max(y, 0), z);

@@ -1,4 +1,4 @@
-﻿//! City_JSON: built once at startup, served verbatim (Req 13).
+//! City_JSON: built once at startup, served verbatim (Req 13).
 use bytes::Bytes;
 use memcity_core::hexaddr;
 use memcity_core::layout::Layout;
@@ -10,6 +10,8 @@ use serde::Serialize;
 struct CityJsonRef<'a> {
     sections: &'a [Section],
     functions: &'a [FunctionRecord],
+    /// Functions found in the binary; greater than `functions.len()` when only the largest are shown.
+    functions_total: usize,
     strings: &'a [StringRecord],
     strings_total: usize,
     warnings: u32,
@@ -28,6 +30,7 @@ pub fn build_city_json(
     let city = CityJsonRef {
         sections: &tier1.sections,
         functions: &tier1.functions,
+        functions_total: tier1.total_functions(),
         strings: &tier1.strings,
         strings_total: tier1.strings_total,
         warnings: tier1.warnings,

@@ -3,9 +3,10 @@
 //! `Building.pos` / `StackedBuilding.base` are the ground-center of the footprint (y = 0).
 //! Footprint width extends along X, depth along Z (before `rot_y`; layout uses rot_y = 0 for buildings).
 use crate::manifest::{BuildingManifest, PropsManifest};
-use crate::{FunctionRole, SectionType, Tier1Data};
+use crate::{roles, FunctionRole, SectionType, Tier1Data};
 use archetype::Archetype;
-use grid::{mm_ceil, to_m, Box2, GridSpec, Item, ItemKind};
+use grid::{mm_ceil, to_m, Box2, GridSpec, Item, ItemKind, ROAD_TILE};
+use roads::{Axis, Kind, RoadMap};
 use serde::{Deserialize, Serialize};
 
 pub mod archetype;
@@ -13,13 +14,17 @@ pub mod district;
 pub mod grid;
 pub mod lit;
 pub mod props;
+pub mod roads;
+pub mod skyline;
 pub mod stack;
 
 pub const STACK_THRESHOLD: u64 = 262_144;
 pub const RUIN_SIZE_THRESHOLD: u64 = 1_024;
 pub const HIGH_ENTROPY_THRESHOLD: f64 = 7.0;
-/// Fixed Avenue width in meters between neighboring Districts.
+/// Fixed road corridor width in meters between neighboring Districts (one road tile).
 pub use district::AVENUE_WIDTH;
+/// Side of one road tile in meters; all roads snap to this lattice.
+pub const ROAD_TILE_M: f64 = ROAD_TILE as f64 / 1000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Vec3 {
@@ -61,7 +66,8 @@ pub struct Building {
     pub archetype: String,
     pub pos: Vec3,
     pub rot_y: f64,
-    /// Always 1.0 for non-stacked buildings.
+    /// Vertical scale. Function buildings scale with the binary's size distribution (see
+    /// `skyline.rs`); landmarks, gates, ruins and signs are 1.0.
     pub y_scale: f64,
     pub lit_fraction: f64,
 }
@@ -85,6 +91,24 @@ pub struct PropInstance {
     pub rot_y: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoadKind {
+    /// `road_straight`: runs along X at `rot_y = 0`, along Z at `rot_y = pi/2`.
+    Straight,
+    /// `road_cross`: intersection.
+    Cross,
+}
+
+/// One 6 m x 6 m road tile, centered on `pos` (y = 0), snapped to the 6 m lattice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadTile {
+    pub kind: RoadKind,
+    pub pos: Vec3,
+    pub rot_y: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
@@ -92,6 +116,8 @@ pub struct Layout {
     pub buildings: Vec<Building>,
     pub stacks: Vec<StackedBuilding>,
     pub props: Vec<PropInstance>,
+    #[serde(default)]
+    pub roads: Vec<RoadTile>,
 }
 
 /// Quantize to 0.001 using integer millimeter arithmetic (platform independent).
@@ -101,51 +127,66 @@ pub fn quantize(v: f64) -> f64 {
 
 /// Compute the city layout. Pure and deterministic: same input, byte-identical serialized output.
 ///
-/// Pipeline: items (functions then signs, ascending address) per section -> one `district::Plan`
-/// per non-empty section -> `district::pack` (ascending vaddr, rows separated by Avenues) ->
-/// row-major grid placement -> props. All arithmetic is integer millimeters (see `grid.rs`).
+/// Pipeline: effective roles (one entry, <= 8% ruins, capped gates) -> skyline plan (archetype and
+/// height from the binary's size distribution) -> items (functions then signs, ascending address)
+/// per section -> one `district::Plan` per non-empty section -> `district::pack` (ascending vaddr,
+/// rows separated by 6 m corridors) -> road lattice (corridors + the streets between blocks) ->
+/// zoned lot placement (biggest buildings downtown, small ones and ruins in the outskirts) -> props. All arithmetic is integer millimeters (see `grid.rs`). Every step is
+/// O(N log N) or better.
 pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifest) -> Layout {
     let specs = props::PropSpecs::from_manifest(props);
     let nsec = t1.sections.len();
     let mut per_section: Vec<Vec<Item>> = vec![Vec::new(); nsec];
-
     let stack_fp = stack::footprint(buildings).map(|(w, d)| (mm_ceil(w), mm_ceil(d)));
+    let roles = roles::effective_roles(&t1.functions, t1.entry_addr);
+    let sky = skyline::plan(&t1.functions, &roles, buildings);
 
     // Functions in ascending address order (ties by index).
     let mut order: Vec<usize> = (0..t1.functions.len()).collect();
     order.sort_by_key(|&i| (t1.functions[i].addr, i));
     for i in order {
         let f = &t1.functions[i];
+        let role = roles[i];
         if f.section_index >= nsec {
             continue;
         }
-        let chosen: Option<(ItemKind, i64, i64)> = match archetype::archetype_for(f.role, f.size, buildings) {
-            Some(Archetype::Id(id)) => archetype::footprint(buildings, &id)
-                .map(|(w, d)| (ItemKind::Single(id), mm_ceil(w), mm_ceil(d))),
-            Some(Archetype::Stack) => match (stack::n_mid(buildings, f.size), stack_fp) {
-                (Some(n_mid), Some((w, d))) => Some((ItemKind::Stack { n_mid }, w, d)),
-                // Manifest without tier pieces: fall back to the largest single-piece function archetype.
-                _ => archetype::function_bucket(buildings, STACK_THRESHOLD - 1).and_then(|id| {
-                    archetype::footprint(buildings, id)
-                        .map(|(w, d)| (ItemKind::Single(id.to_string()), mm_ceil(w), mm_ceil(d)))
-                }),
+        let archetype = match role {
+            FunctionRole::Function => sky[i].as_ref().map(|p| (p.archetype.clone(), p.y_scale)),
+            other => archetype::fixed_for(other, f.size, buildings).map(|a| (a, 1.0)),
+        };
+        let single = |id: &str, y_scale: f64| {
+            archetype::footprint(buildings, id)
+                .map(|(w, d)| (ItemKind::Single(id.to_string()), mm_ceil(w), mm_ceil(d), y_scale))
+        };
+        let chosen: Option<(ItemKind, i64, i64, f64)> = match archetype {
+            Some((Archetype::Id(id), y)) => single(&id, y),
+            Some((Archetype::Stack, _)) => match (stack::n_mid(buildings, f.size), stack_fp) {
+                (Some(n_mid), Some((w, d))) => Some((ItemKind::Stack { n_mid }, w, d, 1.0)),
+                // Manifest without tier pieces: fall back to the tallest single-piece archetype.
+                _ => archetype::ladder_id(buildings, archetype::LADDER.len() - 1).and_then(|id| single(id, 1.0)),
             },
             None => None,
         };
-        if let Some((kind, fw, fd)) = chosen {
+        if let Some((kind, fw, fd, y_scale)) = chosen {
             per_section[f.section_index].push(Item {
                 func_index: Some(i),
                 string_index: None,
                 kind,
                 fw,
                 fd,
-                lit: lit::lit_fraction(f.role, f.entropy),
-                role: Some(f.role),
+                lit: lit::lit_fraction(role, f.entropy),
+                rank: match role {
+                    FunctionRole::Entry => u64::MAX,
+                    FunctionRole::Function => f.size.saturating_add(2),
+                    FunctionRole::Export => 1,
+                    FunctionRole::Ruin => 0,
+                },
+                y_scale,
+                role: Some(role),
                 entropy: if f.entropy.is_finite() { f.entropy } else { 0.0 },
             });
         }
     }
-
     // Signs, ascending string address.
     if let Some((sw, sd)) = archetype::footprint(buildings, "sign") {
         let (fw, fd) = (mm_ceil(sw), mm_ceil(sd));
@@ -163,12 +204,13 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
                 fw,
                 fd,
                 lit: lit::SIGN_LIT_FRACTION,
+                rank: 0,
+                y_scale: 1.0,
                 role: None,
                 entropy: 0.0,
             });
         }
     }
-
     // One plan per non-empty section, ordered by ascending virtual address.
     let mut sec_order: Vec<usize> = (0..nsec).collect();
     sec_order.sort_by_key(|&i| (t1.sections[i].vaddr, i));
@@ -185,8 +227,38 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
     }
     let rows = district::pack(&mut plans);
 
-    let mut out = Layout { districts: Vec::new(), buildings: Vec::new(), stacks: Vec::new(), props: Vec::new() };
+    // Road lattice: 6 m corridors between neighbors and rows, plus internal avenues in big grids.
+    let av = district::AVENUE_WIDTH_MM;
+    let mut road_map = RoadMap::new();
+    for (r, row) in rows.iter().enumerate() {
+        for p in row.first..row.last.saturating_sub(1) {
+            let x0 = plans[p].rect.x1;
+            road_map.add_rect(Axis::Z, x0, row.z0, x0 + av, row.z0 + row.depth);
+        }
+        if let Some(next) = rows.get(r + 1) {
+            let z0 = row.z0 + row.depth;
+            road_map.add_rect(Axis::X, 0, z0, row.right.max(next.right), z0 + av);
+        }
+    }
+    for plan in &plans {
+        let (ox, oz) = plan.grid_origin();
+        for g in 1..=plan.grid.avenues_x() {
+            let x = plan.grid.avenue_x(ox, g);
+            road_map.add_rect(Axis::Z, x, plan.rect.z0, x + grid::street_width(g), plan.rect.z1);
+        }
+        for g in 1..=plan.grid.avenues_z() {
+            let z = plan.grid.avenue_z(oz, g);
+            road_map.add_rect(Axis::X, plan.rect.x0, z, plan.rect.x1, z + grid::street_width(g));
+        }
+    }
 
+    let mut out = Layout {
+        districts: Vec::new(),
+        buildings: Vec::new(),
+        stacks: Vec::new(),
+        props: Vec::new(),
+        roads: Vec::new(),
+    };
     for plan in &plans {
         let sec = &t1.sections[plan.section_index];
         out.districts.push(District {
@@ -202,10 +274,9 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
             tint: district::tint(sec.section_type),
             special: plan.special,
         });
-
         let (ox, oz) = plan.grid_origin();
         for (k, item) in plan.items.iter().enumerate() {
-            let cell = plan.grid.cell(k, ox, oz);
+            let cell = plan.grid.cell(plan.slots[k], ox, oz);
             let (cx, cz) = GridSpec::center(&cell);
             let pos = Vec3 { x: to_m(cx), y: 0.0, z: to_m(cz) };
             match &item.kind {
@@ -215,7 +286,7 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
                     archetype: id.clone(),
                     pos,
                     rot_y: 0.0,
-                    y_scale: 1.0,
+                    y_scale: item.y_scale,
                     lit_fraction: item.lit,
                 }),
                 ItemKind::Sign => out.buildings.push(Building {
@@ -233,7 +304,6 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
                     }
                 }
             }
-
             if let (Some(role), Some(fi)) = (item.role, item.func_index) {
                 let needs = props::Needs {
                     pumpkins: matches!(role, FunctionRole::Entry | FunctionRole::Export),
@@ -246,36 +316,30 @@ pub fn layout(t1: &Tier1Data, buildings: &BuildingManifest, props: &PropsManifes
                 }
             }
         }
-
         // Unused trailing cells and the District margin get dead trees.
-        for k in plan.items.len()..plan.grid.cols * plan.grid.rows {
+        for &k in &plan.unused {
             let cell = plan.grid.cell(k, ox, oz);
             props::tree_in_cell(&specs, &cell, t1.sections[plan.section_index].vaddr.wrapping_add(k as u64), &mut out.props);
         }
-        props::margin_trees(&specs, &plan.rect, sec.vaddr, &mut out.props);
+        props::margin_trees(&specs, &plan.rect, sec.vaddr, &road_map, &mut out.props);
         if plan.special {
-            props::fence_ring(&specs, &plan.rect, &mut out.props);
+            props::fence_ring(&specs, &plan.rect, &road_map, &mut out.props);
         }
     }
 
-    // Streetlamps along every Avenue: between neighbors in a row, and between consecutive rows.
-    for (r, row) in rows.iter().enumerate() {
-        for p in row.first..row.last.saturating_sub(1) {
-            let x0 = plans[p].rect.x1;
-            let strip = Box2 { x0, z0: row.z0, x1: x0 + district::AVENUE_WIDTH_MM, z1: row.z0 + row.depth };
-            props::avenue_lamps(&specs, &strip, true, &mut out.props);
-        }
-        if let Some(next) = rows.get(r + 1) {
-            let z0 = row.z0 + row.depth;
-            let strip = Box2 {
-                x0: 0,
-                z0,
-                x1: row.right.max(next.right),
-                z1: z0 + district::AVENUE_WIDTH_MM,
-            };
-            props::avenue_lamps(&specs, &strip, false, &mut out.props);
-        }
-    }
-
+    // Road tiles, then streetlamps / bollards on both curbs of every straight tile.
+    let tiles = road_map.tiles();
+    props::curb_props(&specs, &tiles, &road_map, &mut out.props);
+    out.roads = tiles
+        .iter()
+        .map(|t| {
+            let (cx, cz) = t.center();
+            RoadTile {
+                kind: if t.kind == Kind::Cross { RoadKind::Cross } else { RoadKind::Straight },
+                pos: Vec3 { x: to_m(cx), y: 0.0, z: to_m(cz) },
+                rot_y: if t.kind == Kind::StraightZ { quantize(std::f64::consts::FRAC_PI_2) } else { 0.0 },
+            }
+        })
+        .collect();
     out
 }

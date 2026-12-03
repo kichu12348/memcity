@@ -1,6 +1,5 @@
 // Feature: memcity, Property 7: Extracted strings satisfy the extraction contract
-use memcity_core::strings::{extract, select, MAX_RECORDS, MAX_TEXT_CHARS, MIN_LEN};
-use memcity_core::StringRecord;
+use memcity_core::strings::{extract, score, Collector, MAX_RECORDS, MAX_TEXT_CHARS, MIN_LEN};
 use proptest::prelude::*;
 
 fn printable(b: u8) -> bool {
@@ -55,16 +54,36 @@ proptest! {
     }
 
     #[test]
-    fn select_caps_at_5000_keeps_ascending_order_and_reports_total(n in 0usize..7000, rev in any::<bool>()) {
-        let mut all: Vec<StringRecord> = (0..n)
-            .map(|i| StringRecord { addr: 0x1000 + (i as u64) * 8, section_index: 0, text: "abcd".into(), truncated: false })
-            .collect();
-        if rev { all.reverse(); }
-        let (kept, total) = select(all);
-        prop_assert_eq!(total, n);
+    fn collector_keeps_meaningful_deduplicated_top_strings_in_address_order(
+        n in 0usize..2500,
+        dup_every in 1usize..6,
+        noise in any::<bool>(),
+    ) {
+        let mut data: Vec<u8> = Vec::new();
+        for i in 0..n {
+            // Every `dup_every`-th string repeats the previous text.
+            let k = if i % dup_every == 0 && i > 0 { i - 1 } else { i };
+            data.extend_from_slice(format!("string number {k}").as_bytes());
+            data.push(0);
+            if noise { data.extend_from_slice(b"$$$$$$$$\0"); }
+        }
+        let mut c = Collector::new();
+        c.add_section(&data, 0x1000, 2);
+        let (kept, total) = c.finish();
+        prop_assert!(kept.len() <= MAX_RECORDS);
         prop_assert!(total >= kept.len());
-        prop_assert_eq!(kept.len(), n.min(MAX_RECORDS));
         prop_assert!(kept.windows(2).all(|w| w[0].addr < w[1].addr));
-        if n > 0 { prop_assert_eq!(kept[0].addr, 0x1000); }
+        let mut texts: Vec<&str> = kept.iter().map(|r| r.text.as_str()).collect();
+        let before = texts.len();
+        texts.sort_unstable();
+        texts.dedup();
+        prop_assert_eq!(texts.len(), before, "kept strings are deduplicated");
+        for r in &kept {
+            prop_assert!(r.text.len() >= MIN_LEN);
+            prop_assert!(score(r.text.as_bytes()).is_some(), "noise kept: {:?}", r.text);
+            prop_assert_eq!(r.section_index, 2);
+            let off = (r.addr - 0x1000) as usize;
+            prop_assert_eq!(r.text.as_bytes(), &data[off..off + r.text.len()]);
+        }
     }
 }

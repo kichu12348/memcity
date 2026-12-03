@@ -66,6 +66,7 @@ fn big_tier1() -> Tier1Data {
                 flags: SectionFlags { r: true, w: false, x: false },
             },
         ],
+        functions_total: N,
         functions,
         strings_total: 500,
         strings,

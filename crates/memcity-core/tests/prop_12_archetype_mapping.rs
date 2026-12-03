@@ -1,19 +1,16 @@
-// Feature: memcity, Property 12: Archetype mapping follows role and size bucket
+// Feature: memcity, Property 12: Archetype mapping follows effective role and the per-binary skyline
 mod common;
-
 use common::*;
-use memcity_core::layout::archetype::{archetype_for, Archetype};
+use memcity_core::layout::archetype::{fixed_for, Archetype, LADDER};
 use memcity_core::layout::{RUIN_SIZE_THRESHOLD, STACK_THRESHOLD};
 use memcity_core::FunctionRole;
 use proptest::prelude::*;
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(500))]
-
     #[test]
-    fn archetype_follows_role_then_size(role in arb_role(), size in arb_size()) {
+    fn fixed_roles_map_to_their_assets(role in arb_role(), size in arb_size()) {
         let (bm, _) = manifests();
-        let got = archetype_for(role, size, &bm);
+        let got = fixed_for(role, size, &bm);
         let id = |s: &str| Some(Archetype::Id(s.to_string()));
         match role {
             FunctionRole::Entry => prop_assert_eq!(got, id("landmark_clocktower")),
@@ -21,33 +18,32 @@ proptest! {
             FunctionRole::Ruin if size < RUIN_SIZE_THRESHOLD => prop_assert_eq!(got, id("ruin_small")),
             FunctionRole::Ruin => prop_assert_eq!(got, id("ruin_tall")),
             FunctionRole::Function if size >= STACK_THRESHOLD => prop_assert_eq!(got, Some(Archetype::Stack)),
-            FunctionRole::Function => {
-                // The bucket whose manifest [min, max) contains size (null max = stack threshold).
-                let want = bm.assets.iter().find(|a| {
-                    a.role == "function" && a.size_range_bytes.is_some_and(|(min, max)| {
-                        size >= min && size < max.unwrap_or(STACK_THRESHOLD)
-                    })
-                });
-                prop_assert_eq!(got, Some(Archetype::Id(want.expect("bucket").id.clone())));
-            }
+            FunctionRole::Function => prop_assert_eq!(got, None),
         }
     }
-
-    /// The same mapping holds for what the layout engine actually emits.
+    /// What the layout emits follows the effective role; regular functions use the skyline ladder.
     #[test]
     fn layout_emits_the_mapped_archetype(t1 in arb_tier1()) {
         let (bm, _) = manifests();
         let l = run_layout(&t1);
+        let roles = effective(&t1);
         for (i, f) in t1.functions.iter().enumerate() {
-            match archetype_for(f.role, f.size, &bm).unwrap() {
-                Archetype::Id(id) => {
-                    let b = l.buildings.iter().find(|b| b.func_index == Some(i)).expect("building");
-                    prop_assert_eq!(&b.archetype, &id);
-                    prop_assert_eq!(b.y_scale, 1.0);
+            let b = l.buildings.iter().find(|b| b.func_index == Some(i));
+            let stack = l.stacks.iter().find(|s| s.func_index == i);
+            match roles[i] {
+                FunctionRole::Function if f.size >= STACK_THRESHOLD => {
+                    prop_assert!(stack.is_some() && b.is_none());
                 }
-                Archetype::Stack => {
-                    prop_assert!(l.stacks.iter().any(|s| s.func_index == i));
-                    prop_assert!(!l.buildings.iter().any(|b| b.func_index == Some(i)));
+                FunctionRole::Function => {
+                    let b = b.expect("building");
+                    prop_assert!(LADDER.contains(&b.archetype.as_str()), "{}", b.archetype);
+                    prop_assert!(b.y_scale >= 0.6 && b.y_scale <= 1.7, "yScale {}", b.y_scale);
+                }
+                other => {
+                    let b = b.expect("building");
+                    prop_assert_eq!(b.y_scale, 1.0);
+                    let want = fixed_for(other, f.size, &bm).unwrap();
+                    prop_assert_eq!(Archetype::Id(b.archetype.clone()), want);
                 }
             }
         }

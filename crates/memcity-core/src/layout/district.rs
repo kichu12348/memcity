@@ -1,18 +1,21 @@
-﻿//! District sizing, tint and placement.
+//! District sizing, tint and placement.
 //!
 //! * One District per Section that has at least one function or string.
 //! * Base side = `BASE_SIDE_PER_LOG2 * log2(section byte size)` (at least `MIN_DISTRICT_SIDE`), enlarged
 //!   so the grid plus `DISTRICT_MARGIN` on every side fits.
 //! * Districts are ordered by ascending Section virtual address and packed left to right into rows
-//!   ("shelves") in that order. Neighbors in a row and consecutive rows are separated by an Avenue of
-//!   fixed width `AVENUE_WIDTH` (12 m: room for a streetlamp on each side).
-use super::grid::{ceil_sqrt, Box2, GridSpec, Item, Mm};
+//!   ("shelves") in that order. Neighbors in a row and consecutive rows are separated by a road
+//!   corridor of exactly `AVENUE_WIDTH` (6 m = one road tile). District sizes are multiples of the
+//!   tile, so every corridor and every street inside a district lies on the 6 m road lattice.
+//! * Inside a district, lots form blocks separated by streets, and items are zoned by rank: the
+//!   biggest buildings (and the landmark) downtown at the center, small ones and ruins outwards.
+use super::grid::{ceil_sqrt, ceil_to, Box2, GridSpec, Item, Mm, ROAD_TILE};
 use crate::SectionType;
 
-/// Avenue width in meters.
-pub const AVENUE_WIDTH: f64 = 12.0;
-/// Avenue width in millimeters.
-pub const AVENUE_WIDTH_MM: Mm = 12_000;
+/// Road corridor width in meters.
+pub const AVENUE_WIDTH: f64 = 6.0;
+/// Road corridor width in millimeters (one road tile).
+pub const AVENUE_WIDTH_MM: Mm = ROAD_TILE;
 /// Free margin between a District edge and its grid (mm). Fences and margin trees stand here.
 pub const DISTRICT_MARGIN: Mm = 6_000;
 /// Smallest District side (mm).
@@ -54,6 +57,10 @@ pub struct Plan {
     pub section_index: usize,
     pub items: Vec<Item>,
     pub grid: GridSpec,
+    /// Grid cell (row-major index) of each item: higher-ranked items sit closer to the center.
+    pub slots: Vec<usize>,
+    /// Cells left over after the items, from the center outwards (the outskirts).
+    pub unused: Vec<usize>,
     /// District rectangle; its size is set by [`Plan::new`], its position by [`pack`].
     pub rect: Box2,
     pub special: bool,
@@ -63,16 +70,28 @@ impl Plan {
     pub fn new(section_index: usize, section_bytes: u64, items: Vec<Item>, special: bool) -> Self {
         let grid = GridSpec::new(&items);
         let base = base_side(section_bytes);
-        let w = base.max(grid.content_w() + 2 * DISTRICT_MARGIN);
-        let d = base.max(grid.content_d() + 2 * DISTRICT_MARGIN);
-        Plan { section_index, items, grid, rect: Box2::new(0, 0, w, d), special }
+        let w = ceil_to(base.max(grid.content_w() + 2 * DISTRICT_MARGIN), ROAD_TILE);
+        let d = ceil_to(base.max(grid.content_d() + 2 * DISTRICT_MARGIN), ROAD_TILE);
+        // Zoning: the highest-ranked items (landmark, then the biggest functions) take the lots
+        // nearest the center; gates, ruins and signs end up in the outskirts.
+        let ring = grid.ring_order();
+        let mut by_rank: Vec<usize> = (0..items.len()).collect();
+        by_rank.sort_by_key(|&k| std::cmp::Reverse(items[k].rank));
+        let mut slots = vec![0usize; items.len()];
+        for (i, &k) in by_rank.iter().enumerate() {
+            slots[k] = ring[i];
+        }
+        let unused = ring[items.len().min(ring.len())..].to_vec();
+        Plan { section_index, items, grid, slots, unused, rect: Box2::new(0, 0, w, d), special }
     }
 
-    /// Top-left corner of the (centered) grid once the District has been positioned.
+    /// Top-left corner of the grid once the District has been positioned: centered, then snapped
+    /// down to the road lattice (the margin on either side stays at least `DISTRICT_MARGIN`).
     pub fn grid_origin(&self) -> (Mm, Mm) {
+        let snap = |free: Mm| free / 2 / ROAD_TILE * ROAD_TILE;
         (
-            self.rect.x0 + (self.rect.width() - self.grid.content_w()) / 2,
-            self.rect.z0 + (self.rect.depth() - self.grid.content_d()) / 2,
+            self.rect.x0 + snap(self.rect.width() - self.grid.content_w()),
+            self.rect.z0 + snap(self.rect.depth() - self.grid.content_d()),
         )
     }
 }

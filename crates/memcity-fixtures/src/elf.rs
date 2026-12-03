@@ -42,14 +42,14 @@ const SYMTAB_OFF: usize = 0x2100;
 ///
 /// * `_start`, main, rust: symbol with size.
 /// * cpp: symbol with size 0, so the size (0x20) comes from the `.eh_frame` FDE.
-/// * ruins: only in `.eh_frame` -> source `exception_table`, fallback name, role `ruin`.
+/// * ruins: only in `.eh_frame` -> source `exception_table`, fallback name. Unnamed alone is not a ruin (stripped\n/// binaries have no names); they are only dead stubs when <= 16 bytes or constant fill, so role `function`.
 pub const FUNCTIONS: &[ExpectedFn] = &[
     ExpectedFn { addr: START_ADDR, size: 0x20, raw_name: "_start", demangled_name: "_start", role: "entry", source: "symbol" },
     ExpectedFn { addr: MAIN_ADDR, size: 0x40, raw_name: "main", demangled_name: "main", role: "function", source: "symbol" },
     ExpectedFn { addr: RUST_ADDR, size: 0x20, raw_name: RUST_MANGLED, demangled_name: "core::fmt::write", role: "function", source: "symbol" },
     ExpectedFn { addr: CPP_ADDR, size: 0x20, raw_name: CPP_MANGLED, demangled_name: "add(int, int)", role: "function", source: "symbol" },
-    ExpectedFn { addr: RUIN_SMALL_ADDR, size: 0x20, raw_name: "sub_4010a0", demangled_name: "sub_4010a0", role: "ruin", source: "exception_table" },
-    ExpectedFn { addr: RUIN_TALL_ADDR, size: 0x600, raw_name: "sub_4010c0", demangled_name: "sub_4010c0", role: "ruin", source: "exception_table" },
+    ExpectedFn { addr: RUIN_SMALL_ADDR, size: 0x20, raw_name: "sub_4010a0", demangled_name: "sub_4010a0", role: "function", source: "exception_table" },
+    ExpectedFn { addr: RUIN_TALL_ADDR, size: 0x600, raw_name: "sub_4010c0", demangled_name: "sub_4010c0", role: "function", source: "exception_table" },
 ];
 
 pub const STRINGS: &[ExpectedString] = &[

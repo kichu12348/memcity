@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from "three";
+import { AnimationClip, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from "three";
 import { overlayLines, overlayText } from "../ui/errorOverlay";
-import type { LoaderDeps } from "./loader";
-import { checkBuildingModel, collectMaterialNames, findMissingMaterials, loadAssets } from "./loader";
+import type { GltfResult, LoaderDeps } from "./loader";
+import { checkBuildingModel, collectMaterialNames, findClip, findMissingMaterials, loadAssets } from "./loader";
 
 function model(...materialNames: string[]): Group {
   const root = new Group();
@@ -55,13 +55,26 @@ const propsManifest = {
   ],
 };
 
+const streetkitManifest = {
+  vehicle: {
+    file: "vehicle_frankenrod.glb",
+    animations: ["WingFold", "WingFlap"],
+    triangles: 1388,
+    bbox: { width: 5.4, length: 4.2, height: 2.07 },
+  },
+};
+function clips(...names: string[]): AnimationClip[] {
+  return names.map((n) => new AnimationClip(n, 1, []));
+}
 function deps(overrides: {
   json?: Record<string, unknown>;
   models?: Record<string, Group | Error>;
+  vehicleClips?: AnimationClip[] | Error;
 }): LoaderDeps {
   const json: Record<string, unknown> = {
     "/assets/buildings/manifest.json": buildingManifest,
     "/assets/props/manifest.json": propsManifest,
+    "/assets/streetkit/manifest.json": streetkitManifest,
     ...overrides.json,
   };
   const models: Record<string, Group | Error> = {
@@ -70,6 +83,7 @@ function deps(overrides: {
     "/assets/props/prop_pumpkin.glb": model("pumpkin"),
     ...overrides.models,
   };
+  const vehicleClips = overrides.vehicleClips ?? clips("WingFold", "WingFlap");
   return {
     fetchJson: (path) => {
       const v = json[path];
@@ -79,6 +93,12 @@ function deps(overrides: {
       const m = models[path];
       if (m === undefined) return Promise.reject(new Error("HTTP 404"));
       return m instanceof Error ? Promise.reject(m) : Promise.resolve(m);
+    },
+    loadGltf: (path): Promise<GltfResult> => {
+      if (path !== "/assets/streetkit/vehicle_frankenrod.glb") return Promise.reject(new Error("HTTP 404"));
+      return vehicleClips instanceof Error
+        ? Promise.reject(vehicleClips)
+        : Promise.resolve({ scene: model("car_body"), animations: vehicleClips });
     },
   };
 }
@@ -108,7 +128,33 @@ describe("loadAssets", () => {
     if (r.ok) {
       expect([...r.assets.buildings.keys()].sort()).toEqual(["gate", "shack"]);
       expect([...r.assets.props.keys()]).toEqual(["prop_pumpkin"]);
+      expect(r.assets.streetkit.vehicle.foldClip.name).toBe("WingFold");
+      expect(r.assets.streetkit.vehicle.flapClip.name).toBe("WingFlap");
     }
+  });
+  test("the vehicle clips are matched case-insensitively", async () => {
+    const r = await loadAssets(deps({ vehicleClips: clips("wingfold", "WINGFLAP") }));
+    expect(r.ok).toBe(true);
+    expect(findClip(clips("Idle", "wingFOLD"), "WingFold")?.name).toBe("wingFOLD");
+  });
+  test("a vehicle missing a wing clip, or failing to load, is a failure with its path", async () => {
+    const missing = await loadAssets(deps({ vehicleClips: clips("WingFold") }));
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(overlayLines(missing.failures)).toEqual([
+        "/assets/streetkit/vehicle_frankenrod.glb: missing animation clip \"WingFlap\"",
+      ]);
+    }
+    const broken = await loadAssets(deps({ vehicleClips: new Error("parse error") }));
+    expect(broken.ok).toBe(false);
+    if (!broken.ok) {
+      expect(overlayLines(broken.failures)).toEqual(["/assets/streetkit/vehicle_frankenrod.glb: parse error"]);
+    }
+  });
+  test("a failed street kit manifest is reported with its path", async () => {
+    const r = await loadAssets(deps({ json: { "/assets/streetkit/manifest.json": new Error("HTTP 500") } }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(overlayLines(r.failures)).toEqual(["/assets/streetkit/manifest.json: HTTP 500"]);
   });
 
   test("reports the exact path of every failing glb and missing material", async () => {

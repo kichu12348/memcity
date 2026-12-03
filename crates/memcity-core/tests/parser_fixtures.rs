@@ -130,10 +130,10 @@ fn pe_without_symbol_table_still_discovers_functions() {
     // COFF header at 0x44: PointerToSymbolTable at +8, NumberOfSymbols at +12.
     bytes[0x4C..0x54].fill(0);
     let t1 = parse(&bytes).expect("parse");
-    // main / rust / cpp are now pdata-only ruins with fallback names.
+    // main / rust / cpp are now pdata-only functions with fallback names (unnamed is not a ruin).
     let main = &t1.functions[t1.function_index_by_addr(pe::MAIN_ADDR).unwrap()];
     assert_eq!(main.raw_name, "sub_140001020");
-    assert_eq!(main.role, FunctionRole::Ruin);
+    assert_eq!(main.role, FunctionRole::Function);
     assert_eq!(main.source, DiscoverySource::ExceptionTable);
     assert_eq!(main.size, 0x40);
     assert_eq!(t1.functions.len(), pe::FUNCTIONS.len());
@@ -190,7 +190,7 @@ fn elf_without_symbol_table_still_discovers_functions() {
     assert_eq!(start.source, DiscoverySource::Entry);
     assert_eq!(start.raw_name, "sub_401000");
     let main = &t1.functions[t1.function_index_by_addr(elf::MAIN_ADDR).unwrap()];
-    assert_eq!(main.role, FunctionRole::Ruin);
+    assert_eq!(main.role, FunctionRole::Function);
     assert_eq!(main.source, DiscoverySource::ExceptionTable);
     assert_eq!(t1.functions.len(), elf::FUNCTIONS.len());
 }

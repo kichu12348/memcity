@@ -40,10 +40,11 @@ fn main() {
     println!("cargo:rerun-if-changed=../../frontend/dist");
     println!("cargo:rerun-if-changed=../../assets/buildings");
     println!("cargo:rerun-if-changed=../../assets/props");
+    println!("cargo:rerun-if-changed=../../assets/streetkit");
 
     let mut files = Vec::new();
     collect(&dist, &mut files);
-    for sub in ["assets/buildings", "assets/props"] {
+    for sub in ["assets/buildings", "assets/props", "assets/streetkit"] {
         collect(&root.join(sub), &mut files);
     }
     files.sort();
