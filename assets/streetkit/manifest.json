@@ -1,0 +1,58 @@
+{
+  "vehicle": {
+    "file": "vehicle_frankenrod.glb",
+    "animations": [
+      "WingFold",
+      "WingFlap"
+    ],
+    "triangles": 1388,
+    "bytes": 93592,
+    "bbox": {
+      "min": [
+        -2.718447,
+        -2.1105,
+        0.081665
+      ],
+      "max": [
+        2.718447,
+        2.09332,
+        2.152167
+      ],
+      "width": 5.436894,
+      "length": 4.20382,
+      "height": 2.070502
+    },
+    "bboxPose": "WingFlap frame 1",
+    "bboxAxes": "Blender XYZ (meters)",
+    "foldedBbox": {
+      "min": [
+        -1.149704,
+        -2.333153,
+        0.081665
+      ],
+      "max": [
+        1.149704,
+        2.09332,
+        2.222834
+      ],
+      "width": 2.299408,
+      "length": 4.426473,
+      "height": 2.141169
+    },
+    "bodyBbox": {
+      "min": [
+        -1.137659,
+        -2.1105,
+        0.081665
+      ],
+      "max": [
+        1.137659,
+        2.09332,
+        1.564
+      ],
+      "width": 2.275318,
+      "length": 4.20382,
+      "height": 1.482335
+    }
+  }
+}
