@@ -6,10 +6,76 @@ memcity turns a compiled x86-64 binary (PE32+ or ELF64) into a navigable 3D nigh
 - Window lighting follows code entropy: more entropy, more lit windows.
 - The outgoing calls of the selected function become glowing **call roads**.
 - Halloween props (streetlamps, pumpkins, dead trees, tombstones, wisps, iron fences) mark avenues, special code and ruins.
-- The entry point is the clock tower. Exports are gates. Unnamed functions are ruins. Functions of 262144 bytes or more become stacked towers.
+- The entry point is the clock tower. Exports are gates. Dead stubs are ruins. Every other function is a building whose height comes from its size compared with the rest of the binary: the biggest ones tower downtown, small ones sit in the outskirts. Functions of 262144 bytes or more become stacked towers.
+- Streets are painted into the ground, with streetlamps on the curbs. You can drive, fly or auto-cruise a Frankenstein hot rod through the city.
 
 Not supported: 32-bit and ARM binaries, live process memory, debugging, and writing to binaries.
 
+## Quick start (try it in two minutes)
+
+memcity needs a program to look at. The easiest test file is **memcity itself**: run the memcity executable and give it the memcity executable as the file to explore. That is a real program with about 16,000 functions, so you get a full city.
+
+### Option A: download the release (no tools needed)
+
+1. Open the **Releases** page of this repository and download the file for your system:
+
+   | System | File |
+   |---|---|
+   | Windows | `memcity-windows-x86_64.exe` |
+   | Linux | `memcity-linux-x86_64` |
+   | macOS (Apple Silicon) | `memcity-macos-arm64` |
+
+2. Run it and pass **itself** as the file to explore.
+
+   Windows (PowerShell, in the folder you downloaded it to):
+   ```powershell
+   .\memcity-windows-x86_64.exe .\memcity-windows-x86_64.exe
+   ```
+   If Windows SmartScreen warns about the file, choose **More info**, then **Run anyway**.
+
+   Linux / macOS (terminal):
+   ```bash
+   chmod +x ./memcity-linux-x86_64          # use memcity-macos-arm64 on a Mac
+   ./memcity-linux-x86_64 ./memcity-linux-x86_64
+   ```
+   On a Mac you may first need to allow the file: run `xattr -d com.apple.quarantine ./memcity-macos-arm64`.
+
+3. Your browser opens at `http://127.0.0.1:7878/`. If no tab opens, paste that address (it is printed in the terminal) into a browser. Press Ctrl+C in the terminal to stop.
+
+Any other 64-bit Windows `.exe`/`.dll` or Linux ELF works the same way: `memcity <file>`. To try a small one, use the bundled `tests/fixtures/sample.exe` or `tests/fixtures/sample.elf` from this repository.
+
+### Option B: clone, build and run
+
+You need [Rust](https://rustup.rs/) (stable) and [Bun](https://bun.sh/). Nothing else (no C compiler, no Node).
+
+```bash
+git clone <this-repository-url>
+cd memcity
+cd frontend
+bun install
+bun run build
+cd ..
+cargo build --release
+```
+
+Then run the program you just built, on itself:
+
+Windows (PowerShell):
+```powershell
+.\target\release\memcity.exe .\target\release\memcity.exe
+```
+
+Linux / macOS:
+```bash
+./target/release/memcity ./target/release/memcity
+```
+
+### What to try first
+
+- Look around: drag to orbit, scroll to zoom. The start view looks across the skyline at street level.
+- Click the **Drive** button, then use **W/S** to accelerate and **A/D** to steer. Press **F** to fly (the wings spread and flap) and **C** for Auto-Cruise.
+- Click any building to see its disassembly and the functions it calls. Use the search box to jump to a function.
+- The **Explain** button needs an LLM key. If the release was built with a key, Explain already works; otherwise see [LLM explanations](#llm-explanations-tier-3). Everything else works without it.
 ## Installation
 
 You need:
@@ -63,8 +129,11 @@ If you change the frontend, rerun `bun run build` in `frontend/` and then `cargo
 
 ### Controls
 
-- Drag with the mouse to orbit, scroll to zoom.
-- W, A, S, D fly the camera. Shift speeds up, Q and E move down and up. These keys are ignored while the search box has focus.
+- **Orbit** (default): drag with the mouse to orbit, scroll to zoom. W, A, S, D fly the camera, Shift speeds up, Q and E move down and up.
+- **Drive**: W/S throttle, A/D steer (the car banks into turns), Shift boosts, drag to look around. The car cannot pass through buildings.
+- **Fly** (button or F): the wings flap. Space or E climb, Ctrl or Q descend. Press F again to land.
+- **Auto-Cruise** (button or C): the car flies a loop around the district with the tallest skyscraper. Press C to stop.
+- Keyboard controls are ignored while the search box has focus.
 - Hover a building for its name, address, size and section. Click it to open the side panel with the disassembly and outgoing calls. Click a call entry to jump to that function.
 - Press Escape or close the panel to deselect.
 - Use the search box (name or hex address) to fly to a function, and click the minimap to move the camera.
