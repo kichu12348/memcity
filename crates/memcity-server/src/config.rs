@@ -1,8 +1,8 @@
 //! LLM configuration and the redacted key wrapper (Req 15.6, 15.7, 15.10, 15.12).
 use std::time::Duration;
 
-pub const DEFAULT_LLM_BASE_URL: &str = "https://api.openai.com/v1";
-pub const DEFAULT_LLM_MODEL: &str = "gpt-4o-mini";
+pub const DEFAULT_LLM_BASE_URL: &str = "https://openrouter.ai/api/v1";
+pub const DEFAULT_LLM_MODEL: &str = "baidu/ernie-5.5-flash-preview:free";
 pub const LLM_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Set this (to anything non-empty) at run time to ignore the settings baked in at build time.

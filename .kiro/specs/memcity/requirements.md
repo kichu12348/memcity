@@ -270,8 +270,8 @@ Scope assumptions made for this spec:
 3. WHEN the Tier 2 result for the requested address is absent from the Disasm_Cache, THE Explainer SHALL obtain the result through the Disassembler before sending the request.
 4. WHEN the LLM returns a successful response, THE Server SHALL return HTTP 200 with the plain-English explanation text and store the text in the Explain_Cache.
 5. WHEN the Explain_Cache already holds an explanation for the requested address, THE Server SHALL return the cached explanation without contacting the LLM.
-6. WHERE `LLM_BASE_URL` is unset, THE Explainer SHALL use `https://api.openai.com/v1`.
-7. WHERE `LLM_MODEL` is unset, THE Explainer SHALL use `gpt-4o-mini`.
+6. WHERE `LLM_BASE_URL` is unset, THE Explainer SHALL use `https://openrouter.ai/api/v1`.
+7. WHERE `LLM_MODEL` is unset, THE Explainer SHALL use `baidu/ernie-5.5-flash-preview:free`.
 8. IF `LLM_API_KEY` is unset or empty, THEN THE Server SHALL return HTTP 503 with an Error_Body whose code is `llm_unavailable` for every explain request.
 9. IF the LLM request fails, times out after 60 seconds, or returns a non-success status, THEN THE Server SHALL return HTTP 502 with an Error_Body describing the failure and leave the Explain_Cache unchanged for that address.
 10. THE Memcity_CLI SHALL keep the `LLM_API_KEY` value out of every log line, standard output, standard error, API response, and Frontend asset.

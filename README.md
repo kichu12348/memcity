@@ -119,7 +119,7 @@ On Linux or macOS use `./target/release/memcity path/to/binary`.
 3. To use the Explain button, set the key before starting (see [LLM explanations](#llm-explanations-tier-3)):
 
    ```powershell
-   $env:LLM_API_KEY = "sk-..."
+   $env:LLM_API_KEY = "sk-or-..."  # an OpenRouter key
    .\target\release\memcity.exe tests\fixtures\sample.exe
    ```
 
@@ -156,8 +156,8 @@ memcity parses the binary, starts a server on `127.0.0.1` only, prints the URL a
 |---|---|
 | `MEMCITY_NO_BROWSER` | When set to a non-empty value, memcity does not open a browser. Use it for headless runs and smoke tests. |
 | `LLM_API_KEY` | Enables the Explain button. See [LLM explanations](#llm-explanations-tier-3). |
-| `LLM_BASE_URL` | OpenAI-compatible base URL. Default `https://api.openai.com/v1`. |
-| `LLM_MODEL` | Model name. Default `gpt-4o-mini`. |
+| `LLM_BASE_URL` | OpenAI-compatible base URL. Default `https://openrouter.ai/api/v1`. |
+| `LLM_MODEL` | Model name. Default `baidu/ernie-5.5-flash-preview:free`. |
 
 ## How it works
 
@@ -219,16 +219,16 @@ With a key, memcity sends one `POST <LLM_BASE_URL>/chat/completions` per functio
 PowerShell:
 
 ```
-$env:LLM_API_KEY = "sk-..."
-$env:LLM_MODEL = "gpt-4o-mini"                       # optional
-$env:LLM_BASE_URL = "https://api.openai.com/v1"      # optional, any OpenAI-compatible server
+$env:LLM_API_KEY = "sk-or-..."  # an OpenRouter key
+$env:LLM_MODEL = "baidu/ernie-5.5-flash-preview:free"  # optional
+$env:LLM_BASE_URL = "https://openrouter.ai/api/v1"  # optional, any OpenAI-compatible server
 memcity C:\path\to\program.exe
 ```
 
 bash:
 
 ```
-LLM_API_KEY=sk-... memcity ./program
+LLM_API_KEY=sk-or-... memcity ./program
 ```
 
 ### HTTP API

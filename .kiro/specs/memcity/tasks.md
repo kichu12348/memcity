@@ -293,7 +293,7 @@ Property-based tests use `proptest`, run at least 100 cases, and are tagged `Fea
 
 - [x] 14. Implement the Explainer
   - [x] 14.1 Extend `config.rs` with `LlmConfig`
-    - Key (redacted wrapper), `LLM_BASE_URL` default `https://api.openai.com/v1`, `LLM_MODEL` default `gpt-4o-mini`; `llm_available()` false when key unset or empty; no HTTP client is constructed while the key is unset
+    - Key (redacted wrapper), `LLM_BASE_URL` default `https://openrouter.ai/api/v1`, `LLM_MODEL` default `baidu/ernie-5.5-flash-preview:free`; `llm_available()` false when key unset or empty; no HTTP client is constructed while the key is unset
     - _Requirements: 15.6, 15.7, 15.10, 15.12_
   - [x] 14.2 Implement the Explainer client in `explain.rs`
     - Build the prompt with raw name, demangled name, address, size, Section name, role, first 2000 instructions, and known call-target names; one POST to `<base>/chat/completions` via reqwest with rustls and a 60 s timeout; map transport errors, timeouts, and non-2xx to an explain error; never include the key in errors or logs

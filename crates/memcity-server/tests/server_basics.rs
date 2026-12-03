@@ -76,8 +76,8 @@ fn empty_or_missing_key_means_unavailable() {
 #[test]
 fn llm_defaults_and_url_building() {
     let d = LlmConfig::disabled();
-    assert_eq!(d.base_url, "https://api.openai.com/v1");
-    assert_eq!(d.model, "gpt-4o-mini");
+    assert_eq!(d.base_url, "https://openrouter.ai/api/v1");
+    assert_eq!(d.model, "baidu/ernie-5.5-flash-preview:free");
     assert_eq!(d.timeout.as_secs(), 60);
     let c = LlmConfig::new(Some("k".into()), "http://127.0.0.1:1/v1/", "m");
     assert_eq!(c.chat_completions_url(), "http://127.0.0.1:1/v1/chat/completions");
