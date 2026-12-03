@@ -1,0 +1,73 @@
+{
+  "units": "meters",
+  "up": "Y",
+  "origin": "ground-center",
+  "props": [
+    {
+      "name": "prop_streetlamp",
+      "file": "prop_streetlamp.glb",
+      "role": "prop_street",
+      "nativeHeight": 3.815777,
+      "footprint": [
+        1.152,
+        0.453797
+      ],
+      "triangles": 376
+    },
+    {
+      "name": "prop_pumpkin",
+      "file": "prop_pumpkin.glb",
+      "role": "prop_decor",
+      "nativeHeight": 0.663627,
+      "footprint": [
+        0.66574,
+        0.7
+      ],
+      "triangles": 400
+    },
+    {
+      "name": "prop_dead_tree",
+      "file": "prop_dead_tree.glb",
+      "role": "prop_decor",
+      "nativeHeight": 4.5,
+      "footprint": [
+        2.52,
+        2.49
+      ],
+      "triangles": 312
+    },
+    {
+      "name": "prop_tombstone",
+      "file": "prop_tombstone.glb",
+      "role": "prop_freed",
+      "nativeHeight": 1.202716,
+      "footprint": [
+        0.810859,
+        0.35
+      ],
+      "triangles": 168
+    },
+    {
+      "name": "prop_iron_fence",
+      "file": "prop_iron_fence.glb",
+      "role": "prop_border",
+      "nativeHeight": 1.6,
+      "footprint": [
+        4.0,
+        0.25
+      ],
+      "triangles": 330
+    },
+    {
+      "name": "prop_wisp",
+      "file": "prop_wisp.glb",
+      "role": "prop_leak",
+      "nativeHeight": 0.8,
+      "footprint": [
+        0.493016,
+        0.370681
+      ],
+      "triangles": 60
+    }
+  ]
+}

@@ -1,0 +1,411 @@
+{
+  "units": "meters",
+  "bboxAxes": "Blender XYZ",
+  "gltfUpAxis": "Y",
+  "stackStep": 2.0,
+  "assets": [
+    {
+      "bbox": {
+        "min": [
+          -2.0,
+          -2.0,
+          0.0
+        ],
+        "max": [
+          2.0,
+          2.0,
+          3.0
+        ],
+        "width": 4.0,
+        "depth": 4.0,
+        "height": 3.0
+      },
+      "nativeHeight": 3.0,
+      "triangles": 158,
+      "windows": 5,
+      "id": "shack",
+      "role": "function",
+      "file": "shack.glb",
+      "bytes": 12040,
+      "modelSeed": 109,
+      "sizeRangeBytes": [
+        0,
+        64
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -2.5,
+          -2.5,
+          0.0
+        ],
+        "max": [
+          2.5,
+          2.5,
+          4.5
+        ],
+        "width": 5.0,
+        "depth": 5.0,
+        "height": 4.5
+      },
+      "nativeHeight": 4.5,
+      "triangles": 276,
+      "windows": 10,
+      "id": "house",
+      "role": "function",
+      "file": "house.glb",
+      "bytes": 19740,
+      "modelSeed": 211,
+      "sizeRangeBytes": [
+        64,
+        256
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.0,
+          -3.0,
+          0.0
+        ],
+        "max": [
+          3.0,
+          3.0,
+          2.0
+        ],
+        "width": 6.0,
+        "depth": 6.0,
+        "height": 2.0
+      },
+      "nativeHeight": 2.0,
+      "triangles": 236,
+      "windows": 16,
+      "id": "tier_base",
+      "role": "stack_base",
+      "file": "tier_base.glb",
+      "bytes": 17512,
+      "modelSeed": 307
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.0,
+          -3.0,
+          0.0
+        ],
+        "max": [
+          3.0,
+          3.0,
+          2.0
+        ],
+        "width": 6.0,
+        "depth": 6.0,
+        "height": 2.0
+      },
+      "nativeHeight": 2.0,
+      "triangles": 118,
+      "windows": 16,
+      "id": "tier_mid",
+      "role": "stack_mid",
+      "file": "tier_mid.glb",
+      "bytes": 10376,
+      "modelSeed": 401
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.0,
+          -3.0,
+          0.0
+        ],
+        "max": [
+          3.0,
+          3.0,
+          1.5
+        ],
+        "width": 6.0,
+        "depth": 6.0,
+        "height": 1.5
+      },
+      "nativeHeight": 1.5,
+      "triangles": 178,
+      "windows": 3,
+      "id": "tier_roof",
+      "role": "stack_roof",
+      "file": "tier_roof.glb",
+      "bytes": 13960,
+      "modelSeed": 503
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.5,
+          -2.5,
+          0.0
+        ],
+        "max": [
+          3.5,
+          2.5,
+          3.6
+        ],
+        "width": 7.0,
+        "depth": 5.0,
+        "height": 3.6
+      },
+      "nativeHeight": 3.6,
+      "triangles": 156,
+      "windows": 8,
+      "id": "shop_row",
+      "role": "function",
+      "file": "shop_row.glb",
+      "bytes": 12440,
+      "modelSeed": 607,
+      "sizeRangeBytes": [
+        256,
+        1024
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.0,
+          -3.0,
+          0.0
+        ],
+        "max": [
+          3.0,
+          3.0,
+          10.8
+        ],
+        "width": 6.0,
+        "depth": 6.0,
+        "height": 10.8
+      },
+      "nativeHeight": 10.8,
+      "triangles": 406,
+      "windows": 39,
+      "id": "apartment_block",
+      "role": "function",
+      "file": "apartment_block.glb",
+      "bytes": 30220,
+      "modelSeed": 701,
+      "sizeRangeBytes": [
+        1024,
+        4096
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.5,
+          -3.5,
+          0.0
+        ],
+        "max": [
+          3.5,
+          3.5,
+          18.4
+        ],
+        "width": 7.0,
+        "depth": 7.0,
+        "height": 18.4
+      },
+      "nativeHeight": 18.4,
+      "triangles": 296,
+      "windows": 70,
+      "id": "office_tower",
+      "role": "function",
+      "file": "office_tower.glb",
+      "bytes": 21752,
+      "modelSeed": 809,
+      "sizeRangeBytes": [
+        4096,
+        16384
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -4.0,
+          -4.0,
+          0.0
+        ],
+        "max": [
+          4.0,
+          4.0,
+          31.5
+        ],
+        "width": 8.0,
+        "depth": 8.0,
+        "height": 31.5
+      },
+      "nativeHeight": 31.5,
+      "triangles": 388,
+      "windows": 104,
+      "id": "skyscraper",
+      "role": "function",
+      "file": "skyscraper.glb",
+      "bytes": 29432,
+      "modelSeed": 907,
+      "sizeRangeBytes": [
+        16384,
+        65536
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -5.0,
+          -5.0,
+          0.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          36.0
+        ],
+        "width": 10.0,
+        "depth": 10.0,
+        "height": 36.0
+      },
+      "nativeHeight": 36.0,
+      "triangles": 572,
+      "windows": 136,
+      "id": "mega_tower",
+      "role": "function",
+      "file": "mega_tower.glb",
+      "bytes": 40532,
+      "modelSeed": 1009,
+      "sizeRangeBytes": [
+        65536,
+        null
+      ]
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.5,
+          -3.5,
+          0.0
+        ],
+        "max": [
+          3.5,
+          3.5,
+          17.200001
+        ],
+        "width": 7.0,
+        "depth": 7.0,
+        "height": 17.200001
+      },
+      "nativeHeight": 17.200001,
+      "triangles": 716,
+      "windows": 20,
+      "id": "landmark_clocktower",
+      "role": "entry",
+      "file": "landmark_clocktower.glb",
+      "bytes": 46560,
+      "modelSeed": 1103
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.0,
+          -2.0,
+          0.0
+        ],
+        "max": [
+          3.0,
+          2.0,
+          4.75
+        ],
+        "width": 6.0,
+        "depth": 4.0,
+        "height": 4.75
+      },
+      "nativeHeight": 4.75,
+      "triangles": 260,
+      "windows": 4,
+      "id": "gate",
+      "role": "export",
+      "file": "gate.glb",
+      "bytes": 17972,
+      "modelSeed": 1201
+    },
+    {
+      "bbox": {
+        "min": [
+          -0.6,
+          -0.2,
+          0.0
+        ],
+        "max": [
+          0.6,
+          0.2,
+          1.5
+        ],
+        "width": 1.2,
+        "depth": 0.4,
+        "height": 1.5
+      },
+      "nativeHeight": 1.5,
+      "triangles": 88,
+      "windows": 2,
+      "id": "sign",
+      "role": "string",
+      "file": "sign.glb",
+      "bytes": 7704,
+      "modelSeed": 1301
+    },
+    {
+      "bbox": {
+        "min": [
+          -2.4,
+          -2.2,
+          0.0
+        ],
+        "max": [
+          2.4,
+          2.2,
+          3.8
+        ],
+        "width": 4.8,
+        "depth": 4.4,
+        "height": 3.8
+      },
+      "nativeHeight": 3.8,
+      "triangles": 138,
+      "windows": 3,
+      "id": "ruin_small",
+      "role": "ruin",
+      "file": "ruin_small.glb",
+      "bytes": 10856,
+      "modelSeed": 1409
+    },
+    {
+      "bbox": {
+        "min": [
+          -3.4,
+          -3.25,
+          0.0
+        ],
+        "max": [
+          3.4,
+          3.25,
+          14.2
+        ],
+        "width": 6.8,
+        "depth": 6.5,
+        "height": 14.2
+      },
+      "nativeHeight": 14.2,
+      "triangles": 262,
+      "windows": 9,
+      "id": "ruin_tall",
+      "role": "ruin",
+      "file": "ruin_tall.glb",
+      "bytes": 18944,
+      "modelSeed": 1511
+    }
+  ]
+}
