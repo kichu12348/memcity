@@ -1,0 +1,95 @@
+{
+  "$comment": "Single source of truth for memcity HTTP/JSON. Rust serde models live in crates/memcity-core (model.rs, layout/mod.rs) and crates/memcity-server; TS types in frontend/src/api.ts must mirror this. All JSON keys are camelCase. Fields typed 'hex' are lowercase 0x-prefixed strings (u64). Layout coordinates are plain JSON numbers in meters (glTF Y-up), quantized to 0.001. PE addresses are full virtual addresses (ImageBase + RVA).",
+  "server": { "bind": "127.0.0.1", "defaultPort": 7878, "fallbackPort": "OS assigned" },
+  "routes": [
+    { "method": "GET", "path": "/", "returns": "embedded frontend index.html" },
+    { "method": "GET", "path": "/assets/buildings/manifest.json", "returns": "assets/buildings/manifest.json verbatim", "contentType": "application/json" },
+    { "method": "GET", "path": "/assets/buildings/{file}.glb", "contentType": "model/gltf-binary" },
+    { "method": "GET", "path": "/assets/props/manifest.json", "returns": "assets/props/manifest.json verbatim", "contentType": "application/json" },
+    { "method": "GET", "path": "/assets/props/{file}.glb", "contentType": "model/gltf-binary" },
+    { "method": "GET", "path": "/api/city", "returns": "CityJson", "status": [200] },
+    { "method": "GET", "path": "/api/function/{addr}/disasm", "returns": "DisasmResponse", "status": [200, 400, 404, 422] },
+    { "method": "POST", "path": "/api/function/{addr}/explain", "returns": "ExplainResponse", "status": [200, 400, 404, 422, 502, 503] },
+    { "method": "ANY", "path": "/api/*", "returns": "ErrorBody", "status": [404] }
+  ],
+  "errorBody": { "error": { "code": "string", "message": "string" } },
+  "errorCodes": {
+    "bad_address": 400,
+    "not_found": 404,
+    "unknown_function": 404,
+    "no_bytes": 422,
+    "internal": 500,
+    "llm_failed": 502,
+    "llm_unavailable": 503
+  },
+  "types": {
+    "CityJson": {
+      "sections": "Section[]",
+      "functions": "FunctionRecord[]  (ascending addr)",
+      "strings": "StringRecord[]  (ascending addr, max 5000)",
+      "stringsTotal": "number",
+      "warnings": "number",
+      "entryAddr": "hex | null",
+      "layout": "Layout",
+      "llmAvailable": "boolean"
+    },
+    "Section": {
+      "name": "string", "vaddr": "hex", "vsize": "hex", "fileOffset": "hex", "fileSize": "hex",
+      "sectionType": "'code' | 'rodata' | 'data' | 'other'",
+      "flags": { "r": "boolean", "w": "boolean", "x": "boolean" }
+    },
+    "FunctionRecord": {
+      "addr": "hex", "size": "hex", "rawName": "string", "demangledName": "string",
+      "sectionIndex": "number (index into sections)",
+      "role": "'entry' | 'export' | 'ruin' | 'function'",
+      "entropy": "number 0..8, 3 decimals",
+      "source": "'symbol' | 'exception_table' | 'export' | 'entry'"
+    },
+    "StringRecord": { "addr": "hex", "sectionIndex": "number", "text": "string", "truncated": "boolean" },
+    "Layout": {
+      "districts": "District[]",
+      "buildings": "Building[]  (single-piece buildings AND signs)",
+      "stacks": "StackedBuilding[]",
+      "props": "PropInstance[]"
+    },
+    "Vec3": { "x": "number", "y": "number", "z": "number" },
+    "Rect": { "x": "number (min corner)", "z": "number (min corner)", "width": "number (along X)", "depth": "number (along Z)" },
+    "District": {
+      "sectionIndex": "number", "rect": "Rect", "label": "string (section name)",
+      "sectionType": "'code' | 'rodata' | 'data' | 'other'",
+      "tint": "[r,g,b] each 0..1", "special": "boolean"
+    },
+    "Building": {
+      "funcIndex": "number | null (index into functions; null for signs)",
+      "stringIndex": "number | null (index into strings; set for signs)",
+      "archetype": "string (building manifest asset id)",
+      "pos": "Vec3 (ground-center of footprint, y = 0)",
+      "rotY": "number radians",
+      "yScale": "number (1.0)",
+      "litFraction": "number 0..1"
+    },
+    "StackedBuilding": {
+      "funcIndex": "number",
+      "base": "Vec3 (ground-center)",
+      "nMid": "number",
+      "litFraction": "number",
+      "$pieces": "tier_base at y=base.y+0*stackStep, tier_mid k=1..nMid at base.y+k*stackStep, tier_roof k=nMid+1. stackStep comes from the buildings manifest."
+    },
+    "PropInstance": { "name": "string (props manifest name)", "pos": "Vec3", "rotY": "number radians" },
+    "DisasmResponse": {
+      "addr": "hex", "size": "hex", "truncated": "boolean",
+      "decodedBytes": "number (<= 65536)",
+      "instructions": "Instruction[]",
+      "callTargets": "CallTarget[]  (distinct direct call targets, ascending addr)"
+    },
+    "Instruction": { "addr": "hex", "bytes": "string (lowercase hex, no spaces)", "text": "string (Intel syntax; '(bad)' for undecodable byte)" },
+    "CallTarget": { "addr": "hex", "isKnownFunction": "boolean", "name": "string | null (demangled name when known)" },
+    "ExplainResponse": { "addr": "hex", "text": "string", "cached": "boolean" }
+  },
+  "layoutRules": {
+    "stackThresholdBytes": 262144,
+    "ruinSizeThresholdBytes": 1024,
+    "avenueWidthMeters": "fixed constant chosen by layout engine; districts separated by it",
+    "litFraction": "entry/export/function: clamp(0.15 + entropy/8*0.8, 0.15, 0.95); ruin: <= 0.10"
+  }
+}

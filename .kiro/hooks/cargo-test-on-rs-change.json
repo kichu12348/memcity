@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "cargo test on Rust change",
+      "trigger": "PostFileSave",
+      "description": "Runs cargo test whenever a .rs file is saved",
+      "matcher": "\\.rs$",
+      "action": {
+        "type": "command",
+        "command": "cargo test --workspace",
+        "timeout": 600
+      }
+    }
+  ]
+}

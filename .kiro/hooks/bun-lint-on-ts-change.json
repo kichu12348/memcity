@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "bun lint on TypeScript change",
+      "trigger": "PostFileSave",
+      "description": "Runs bun run lint in frontend/ whenever a .ts file is saved",
+      "matcher": "frontend[\\\\/].*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "bun run --cwd frontend lint",
+        "timeout": 300
+      }
+    }
+  ]
+}

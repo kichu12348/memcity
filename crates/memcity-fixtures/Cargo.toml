@@ -1,0 +1,17 @@
+[package]
+name = "memcity-fixtures"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "memcity_fixtures"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memcity-fixtures"
+path = "src/main.rs"
+
+[dependencies]
+
+[dev-dependencies]
+memcity-core = { path = "../memcity-core" }
