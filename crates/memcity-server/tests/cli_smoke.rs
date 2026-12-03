@@ -1,4 +1,4 @@
-﻿//! Spawns the real `memcity` binary on a fixture (headless: MEMCITY_NO_BROWSER) and talks to it.
+//! Spawns the real `memcity` binary on a fixture (headless: MEMCITY_NO_BROWSER) and talks to it.
 mod common;
 
 use common::*;
@@ -21,6 +21,8 @@ fn spawn(fixture: &str, with_key: bool) -> Running {
     let mut cmd = Command::new(BIN);
     cmd.arg(fixtures_dir().join(fixture))
         .env("MEMCITY_NO_BROWSER", "1")
+        // A key baked in at build time must not change what these tests observe.
+        .env("MEMCITY_NO_EMBEDDED_LLM", "1")
         .env_remove("LLM_BASE_URL")
         .env_remove("LLM_MODEL")
         .stdout(Stdio::piped())

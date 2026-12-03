@@ -27,7 +27,28 @@ fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
     h
 }
 
+/// The LLM settings that are baked into the binary when they are set in the build environment.
+/// Each one becomes `MEMCITY_EMBEDDED_<NAME>` for `env!` in `config.rs` (empty when unset).
+/// Values are never printed: only a warning that a key is being embedded.
+fn embed_llm_env() {
+    for name in ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"] {
+        println!("cargo:rerun-if-env-changed={name}");
+        let value = std::env::var(name).unwrap_or_default();
+        let value = value.trim();
+        // `cargo:rustc-env` is line based.
+        let usable = !value.is_empty() && !value.chars().any(char::is_control);
+        if !value.is_empty() && !usable {
+            println!("cargo:warning={name} contains control characters and was not embedded");
+        }
+        if usable && name == "LLM_API_KEY" {
+            println!("cargo:warning=embedding LLM_API_KEY from the build environment into the binary; anyone who has the binary can extract it");
+        }
+        println!("cargo:rustc-env=MEMCITY_EMBEDDED_{name}={}", if usable { value } else { "" });
+    }
+}
+
 fn main() {
+    embed_llm_env();
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let root = Path::new(&manifest_dir).join("../..");
     let dist = root.join("frontend/dist");

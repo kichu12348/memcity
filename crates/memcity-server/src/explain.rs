@@ -102,7 +102,8 @@ pub fn build_request_body(model: &str, prompt: &str) -> Value {
                 "content": "You are a reverse engineering assistant. Explain disassembled functions clearly and concisely in plain English."
             },
             { "role": "user", "content": prompt }
-        ]
+        ],
+        "reasoning" : { "enabled" : false }
     })
 }
 
